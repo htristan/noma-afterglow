@@ -8,6 +8,16 @@ from pathlib import Path
 class ZoneError(Exception):
     """Something the page asked for that can't be done as things stand (shown to the user as is)."""
 
+
+class NotFound(ZoneError):
+    """A zone, string, look or pattern that doesn't exist."""
+
+
+def names(items):
+    """"A", "A and B", "A, B and C"."""
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
 DEFAULT_CONFIG = {
     "strings": [],      # [{"mac": "a4:c1:38:..", "name": "Middle roof"}], in ble? order
     "zones": [],        # [{"id": "roofline", "name": "Roofline", "strings": [mac, ...]}]; "all" is implicit
@@ -81,7 +91,7 @@ class Store:
         for s in self.config["strings"]:
             if s["mac"] == mac:
                 return s
-        raise ZoneError(f"no string {mac}")
+        raise NotFound(f"no string {mac}")
 
     def rename_string(self, mac, name):
         name = str(name or "").strip()[:30]
@@ -121,16 +131,20 @@ class Store:
         self.save_config()
         return out
 
-    def _schedule_clash(self, zid, macs):
-        """The name of another zone with a schedule on that shares strings with macs, if zone zid has one on."""
-        scheds = self.config.get("schedules", {})
-        if not (scheds.get(zid) or {}).get("enabled"):
-            return None
-        for other, s in scheds.items():
+    def schedule_clashes(self, zid, macs):
+        """The names of other zones with a schedule on that share strings with macs."""
+        out = []
+        for other, s in self.config.get("schedules", {}).items():
             oz = self.zone(other)
             if other != zid and s.get("enabled") and oz and set(macs) & set(oz["strings"]):
-                return oz["name"]
-        return None
+                out.append(oz["name"])
+        return out
+
+    def _schedule_clash(self, zid, macs):
+        """The names of other zones with a schedule on that share strings with macs, if zone zid has one on."""
+        if not (self.config.get("schedules", {}).get(zid) or {}).get("enabled"):
+            return []
+        return self.schedule_clashes(zid, macs)
 
     def save_zone(self, zid, name, macs):
         """Update zone zid (its id stays, so its schedule does too), or add a new one when zid is None."""
@@ -145,12 +159,13 @@ class Store:
             raise ZoneError("“All” is always every string")
         z = next((x for x in self.config["zones"] if x["id"] == zid), None) if zid else None
         if zid and not z:
-            raise ZoneError(f"no zone {zid!r}")
+            raise NotFound(f"no zone {zid!r}")
         if z:
             clash = self._schedule_clash(zid, macs)
             if clash:
-                raise ZoneError(f"{clash} has a schedule for some of these strings, and so does this zone. "
-                                "A string can only follow one schedule: turn one of them off first.")
+                raise ZoneError(f"{names(clash)} {'has a schedule' if len(clash) == 1 else 'have schedules'} for "
+                                "some of these strings, and so does this zone. A string can only follow one "
+                                "schedule: turn one of them off first.")
             z.update(name=name, strings=macs)
         else:
             z = {"id": self._new_id(name, self.zones(), "zone"), "name": name, "strings": macs}
@@ -163,7 +178,7 @@ class Store:
         if zid == "all":
             raise ZoneError("“All” can't be deleted")
         if not any(z["id"] == zid for z in self.config["zones"]):
-            raise ZoneError(f"no zone {zid!r}")
+            raise NotFound(f"no zone {zid!r}")
         self.config["zones"] = [z for z in self.config["zones"] if z["id"] != zid]
         self.config.get("schedules", {}).pop(zid, None)
         self.state.get("applied", {}).pop(zid, None)
@@ -221,7 +236,7 @@ class Store:
         entry = {"name": name, "colours": colours, "mode": mode, "speed": speed}
         p = self.pattern(pid) if pid else None
         if pid and not p:
-            raise KeyError(f"no pattern {pid!r}")
+            raise NotFound(f"no pattern {pid!r}")
         if p:
             p.update(entry)
         else:

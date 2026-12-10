@@ -15,13 +15,15 @@ sys.path.insert(0, str(ROOT / "tests"))
 from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
 
 from fakehub import MACS, FakeHub  # noqa: E402
+from noma import actions as A  # noqa: E402
 from noma import controller as C  # noqa: E402
+from noma import mcp  # noqa: E402
 from noma import protocol as P  # noqa: E402
 from noma.controller import Controller  # noqa: E402
 from noma.link import HubLink  # noqa: E402
 from noma import schedule as SC  # noqa: E402
 from noma.schedule import Scheduler  # noqa: E402
-from noma.store import Store  # noqa: E402
+from noma.store import NotFound, Store  # noqa: E402
 from noma.web import make_app  # noqa: E402
 
 CATALOGUE = json.loads((ROOT / "docs" / "programs.json").read_text())
@@ -114,6 +116,50 @@ def test_schedule_plan():
             pass
     assert SC.holiday_date("easter-7", 2027).isoformat() == "2027-03-21"
     assert SC.thanksgiving(2026).isoformat() == "2026-10-12"
+
+
+def test_actions_words():
+    """Schedules in words, and finding things by name (no hub)."""
+    assert A.parse_on("sunset") == {"at": "sunset", "offset": 0}
+    assert A.parse_on("Sunset - 15") == {"at": "sunset", "offset": -15}
+    assert A.parse_on("sunset+30 min") == {"at": "sunset", "offset": 30}
+    assert A.parse_on("17:30") == A.parse_on("5:30 pm") == {"at": "time", "time": "17:30"}
+    assert A.parse_on("5pm") == {"at": "time", "time": "17:00"}
+    assert A.parse_off("11 PM") == {"at": "time", "time": "23:00"} and A.parse_off("12am")["time"] == "00:00"
+    assert A.parse_off("sunrise-30") == {"at": "sunrise", "offset": -30}
+    assert A.parse_off("6h") == {"at": "after", "hours": 6} and A.parse_off("after 5.5 hours")["hours"] == 5.5
+    for bad, fn in (("noon", A.parse_on), ("25:00", A.parse_on), ("17", A.parse_on), ("sunset", A.parse_off),
+                    ("13pm", A.parse_off)):
+        try:
+            fn(bad)
+            raise AssertionError(f"read {bad!r}")
+        except ValueError:
+            pass
+    assert [A.day_index(d) for d in ("Sat", "saturdays", "0", "Mon", "sunday")] == [5, 5, 0, 0, 6]
+    assert A.on_text({"at": "sunset", "offset": -15}) == "sunset-15" and A.off_text({"at": "after", "hours": 6.0}) == "6h"
+
+    class Stub:
+        pass
+    ctl = Stub()
+    ctl.store = Store(tempfile.mkdtemp())
+    ctl.store.config["strings"] = [{"mac": m, "name": n} for m, n in zip(MACS, ("Middle roof", "Left roof", "Peak"))]
+    ctl.store.config["zones"] = [{"id": "roofline", "name": "Roofline", "strings": MACS[:2]},
+                                 {"id": "peak", "name": "The peak", "strings": [MACS[2]]}]
+    a = A.Actions(ctl, CATALOGUE)
+    assert [a.zone_id(r) for r in ("ROOFLINE", "roof", "the-peak", "everything", None, "all")] == \
+        ["roofline", "roofline", "peak", "all", "all", "all"]
+    assert a.string_mac("2") == MACS[1] and a.string_mac("left roof") == MACS[1] and a.string_mac(MACS[2]) == MACS[2]
+    assert a.program_id("classic multi") == 44 and a.program_id("red") == 13 and a.program_id(13) == 13
+    for find, bad, err in ((a.zone_id, "nope", NotFound), (a.program_id, "r", ValueError), (a.program_id, "", ValueError)):
+        try:
+            find(bad)
+            raise AssertionError(f"found {bad!r}")
+        except err:
+            pass
+    ctl.store.config["patterns"] = [{"id": "red", "name": "Red", "colours": ["ff0000"] * 24, "mode": "steady", "speed": 5}]
+    assert a.find_look("red") == ("pattern", "red") and a.find_look("Classic Multi Colour") == ("program", 44)
+    assert a.schedule_look("Red", "glimmer", 4) == {"pattern": "red", "mode": "glimmer", "speed": 4}
+    assert a.schedule_look("none") is None and a.schedule_look({"program": 2}) == {"program": 2}
 
 
 async def wait_for(cond, timeout=5.0):
@@ -230,7 +276,7 @@ async def test_service():
         assert (await client.post("/api/patterns", json={"colours": ["ff0000"]})).status == 400        # no name
         r = await client.put("/api/patterns/candy-cane", json={**cane, "name": "Candy cane 2", "speed": 3})
         assert r.status == 200 and store.pattern("candy-cane")["speed"] == 3
-        assert (await client.put("/api/patterns/nope", json=cane)).status == 400
+        assert (await client.put("/api/patterns/nope", json=cane)).status == 404
         assert (await (await client.get("/api/state")).json())["patterns"][0]["name"] == "Candy cane 2"
         n = len(hub.frames)
         r = await client.post("/api/patterns/candy-cane/play", json={"zone": "roofline"})
@@ -238,7 +284,7 @@ async def test_service():
         assert [op for _, op in hub.frames[n:]][1:] == [bytes([0xCD, 1]), bytes([0xCE, 3])]
         assert hub.frames[n][1][1:4] == bytes.fromhex("ff0000") and hub.frames[n][1][4:7] == bytes.fromhex("ffffff")
         await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["mode"] == "chasing")
-        assert (await client.post("/api/patterns/nope/play", json={})).status == 409
+        assert (await client.post("/api/patterns/nope/play", json={})).status == 404
 
         # favourites, in the order starred
         await client.post("/api/favourites", json={"program": 13, "on": True})
@@ -302,6 +348,29 @@ async def test_service():
         # ...until "back to the schedule"
         assert (await client.post("/api/zones/roofline/resume")).status == 200
         await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"])
+        # editing the schedule leaves a change by hand alone, unless the edit changes what should be on now
+        await client.post("/api/zones/roofline/power", json={"on": False})
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[0]]["power"])
+        later = {**plan, "off": {"at": "time", "time": hm(timedelta(hours=2))}}
+        assert (await client.put("/api/schedules/roofline", json=later)).status == 200
+        n = len(hub.frames)
+        await sched.tick()
+        await asyncio.sleep(0.4)
+        assert not ctl.state[MACS[0]]["power"] and not [f for f in hub.frames[n:] if f[1][0] != 0xA6]
+        await client.put("/api/schedules/roofline", json={**later, "look": {"program": 18, "mode": "steady"}})
+        await sched.tick()
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"] and ctl.state[MACS[0]]["program"] == 18)
+        # what an older version saved ("<time> on") is taken as applied: nothing switches
+        store.state["applied"]["roofline"] = "2026-12-10T17:00:00-05:00 on"
+        await client.post("/api/zones/roofline/power", json={"on": False})
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[0]]["power"])
+        n = len(hub.frames)
+        await sched.tick()
+        await asyncio.sleep(0.4)
+        assert store.state["applied"]["roofline"].startswith("on ") and not [f for f in hub.frames[n:] if f[1][0] != 0xA6]
+        assert (await client.post("/api/zones/roofline/resume")).status == 200
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"])
+
         # one schedule per string; a look a schedule uses can't be deleted
         r = await client.put("/api/schedules/all", json={**plan, "look": None})
         assert r.status == 409 and "already" in (await r.json())["error"]
@@ -336,7 +405,7 @@ async def test_service():
         assert (await client.put(f"/api/strings/{MACS[0]}", json={"name": "Middle roof"})).status == 200
         assert store.config["strings"][0]["name"] == "Middle roof"
         assert (await client.put(f"/api/strings/{MACS[0]}", json={"name": "  "})).status == 400
-        assert (await client.put("/api/strings/a4:c1:38:00:00:00", json={"name": "X"})).status == 409
+        assert (await client.put("/api/strings/a4:c1:38:00:00:00", json={"name": "X"})).status == 404
         C.IDENTIFY_STEP = 0.05
         was, n = hub.strings[MACS[0]]["power"], len(hub.frames)
         assert (await client.post(f"/api/strings/{MACS[0]}/identify", json={})).status == 200
@@ -378,11 +447,13 @@ async def test_service():
         assert (await client.delete("/api/zones/all-2")).status == 200
         assert (await client.put("/api/zones/all", json={"name": "Everything", "strings": [MACS[0]]})).status == 409
         assert (await client.delete("/api/zones/all")).status == 409
-        assert (await client.put("/api/zones/nope", json={"name": "X", "strings": [MACS[0]]})).status == 409
+        assert (await client.put("/api/zones/nope", json={"name": "X", "strings": [MACS[0]]})).status == 404
         store.config["zones"] = [{"id": "roofline", "name": "Roofline", "strings": [MACS[1], MACS[0]]},
                                  {"id": "peak", "name": "Peak", "strings": [MACS[2]]}]
         assert (await client.put("/api/schedules/roofline", json={**plan, "look": None})).status == 200
         assert (await client.put("/api/schedules/peak", json={**plan, "look": None})).status == 200
+        r = await client.put("/api/schedules/all", json={**plan, "look": None})                  # every clash named
+        assert r.status == 409 and "Roofline and Peak already have schedules" in (await r.json())["error"], await r.text()
         r = await client.put("/api/zones/peak", json={"name": "The peak", "strings": [MACS[2], MACS[0]]})
         assert r.status == 409 and "one schedule" in (await r.json())["error"]
         assert (await client.put("/api/zones/peak", json={"name": "The peak", "strings": [MACS[2]]})).status == 200
@@ -390,6 +461,161 @@ async def test_service():
         assert (await client.delete("/api/zones/peak")).status == 200
         assert "peak" not in store.config["schedules"] and not store.zone("peak")
         await client.put("/api/schedules/roofline", json={**plan, "look": None, "enabled": False})
+
+        # ---------- for integrations: the plain summary, playing by name, one colour, waiting for the readback ----------
+        r = await client.post("/api/zones/Roofline/play?wait", json={"look": "classic multi"})
+        assert r.status == 200, await r.text()
+        z = (await r.json())["zone"]
+        assert z["id"] == "roofline" and z["on"] is True and ctl.state[MACS[0]]["program"] == 44
+        summ = await (await client.get("/api/summary")).json()
+        s0 = next(s for s in summ["strings"] if s["name"] == "Middle roof")
+        assert s0["look"] == "Classic Multi Colour" and s0["kind"] == "theme" and s0["zones"] == ["Roofline"], s0
+        assert next(s for s in summ["strings"] if s["name"] == "String 3")["online"] is False
+        assert summ["hub"]["connected"] and {z["id"] for z in summ["zones"]} == {"roofline", "all"}
+        r = await client.post("/api/zones/roofline/colour?wait", json={"colour": "#00FF00"})
+        assert r.status == 200 and store.state["palettes"][MACS[0]] == ["00ff00"] * 24
+        assert (await client.post("/api/zones/roofline/play", json={"look": "r"})).status == 400      # which one?
+        assert (await client.post("/api/zones/roofline/play", json={"look": "nope"})).status == 404
+        looks = await (await client.get("/api/looks")).json()
+        assert len(looks["themes"]) + len(looks["shows"]) == len(CATALOGUE) and "chasing" in looks["styles"]
+        assert (await client.post("/api/zones/all/power", data="{oops")).status == 400
+        r = await client.post("/api/zones/roofline/brightness", json={"pct": 0})
+        assert r.status == 400 and "power off" in (await r.json())["error"]
+
+        # a schedule changed a bit at a time, in words
+        r = await client.patch("/api/schedules/roofline", json={"on": "sunset-15", "off": "11pm", "look": "red",
+                                                                "style": "glimmer", "enabled": True})
+        assert r.status == 200, await r.text()
+        s = (await r.json())["schedule"]
+        assert s["on"] == {"at": "sunset", "offset": -15} and s["off"] == {"at": "time", "time": "23:00"}
+        assert s["look"] == {"program": 13, "mode": "glimmer"} and s["enabled"]
+        r = await client.patch("/api/schedules/roofline", json={"off": "sunrise", "days": {"sat": "christmas light show"},
+                                                                "speed": 3})
+        s = (await r.json())["schedule"]
+        assert s["on"]["offset"] == -15 and s["off"] == {"at": "sunrise", "offset": 0}
+        assert s["days"] == {"5": {"program": 1}} and s["look"] == {"program": 13, "mode": "glimmer", "speed": 3}
+        sch = await (await client.get("/api/schedules")).json()
+        rl = next(z for z in sch["zones"] if z["id"] == "roofline")
+        assert rl["schedule"]["on"] == "sunset-15" and rl["schedule"]["days"] == {"Saturday": "Christmas Light Show"}
+        assert rl["schedule"]["look"] == "Red (glimmer, speed 3)" and rl["status"]["now"] in ("on", "off")
+        r = await client.patch("/api/schedules/all", json={"look": "red"})
+        assert r.status == 400 and "on and off" in (await r.json())["error"]
+        r = await client.patch("/api/schedules/roofline", json={"days": {"saturday": None}, "enabled": False})
+        assert (await r.json())["schedule"]["days"] == {}
+
+        # ---------- the MCP endpoint ----------
+        async def rpc(method, params=None, mid=1):
+            r = await client.post("/mcp", json={"jsonrpc": "2.0", "id": mid, "method": method, "params": params or {}})
+            assert r.status == 200, await r.text()
+            return await r.json()
+
+        async def call(tool, /, **args):
+            res = (await rpc("tools/call", {"name": tool, "arguments": args}))["result"]
+            text = res["content"][0]["text"]
+            return res.get("isError", False), (text if res.get("isError") else json.loads(text))
+
+        init = (await rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                         "clientInfo": {"name": "test", "version": "1"}}))["result"]
+        assert init["protocolVersion"] == "2025-06-18" and "tools" in init["capabilities"] and init["instructions"]
+        assert (await rpc("initialize", {"protocolVersion": "1999-01-01"}))["result"]["protocolVersion"] == mcp.PROTOCOL_VERSIONS[0]
+        assert (await client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"})).status == 202
+        assert (await rpc("ping"))["result"] == {}
+        tools = (await rpc("tools/list"))["result"]["tools"]
+        assert {t["name"] for t in tools} == set(mcp.TOOLS) and all(t["inputSchema"]["type"] == "object" for t in tools)
+        assert all(t["annotations"]["readOnlyHint"] == t["name"].startswith(("get_", "list_")) for t in tools)
+        err, lights = await call("get_lights")
+        assert not err and lights["hub"]["connected"] and lights["strings"][0]["name"] == "Middle roof"
+        err, z = await call("set_power", zone="roofline", on=False)
+        assert not err and z["on"] is False and not hub.strings[MACS[0]]["power"]
+        err, z = await call("set_brightness", zone="Roofline", percent=40)              # comes on too
+        assert not err and z["on"] is True and ctl.state[MACS[0]]["brightness"] == 40, z
+        err, z = await call("set_look", zone="roofline", look="Red", style="chasing", speed=7)
+        assert not err and ctl.state[MACS[0]]["program"] == 13 and ctl.state[MACS[0]]["mode"] == "chasing"
+        err, z = await call("set_look", zone="roofline", speed=2)                         # only the speed
+        assert not err and ctl.state[MACS[0]]["speed"] == 2 and ctl.state[MACS[0]]["program"] == 13
+        err, out = await call("show_pattern", zone="roofline", colours=["ff0000", "ffffff"], save_as="Candy cane")
+        assert not err and out["saved_pattern"] == {"id": "candy-cane", "name": "Candy cane"}, out
+        assert store.pattern("candy-cane")["colours"] == ["ff0000", "ffffff"] * 12
+        err, lights = await call("get_lights")
+        assert lights["strings"][0]["look"] == "Candy cane" and lights["strings"][0]["style"] == "steady"
+        err, out = await call("show_pattern", zone="roofline", colours=["00ff00", "ffffff"], style="glimmer", save_as="candy cane")
+        assert len(store.config["patterns"]) == 1 and store.pattern("candy-cane")["mode"] == "glimmer"   # replaced
+        await call("set_look", zone="roofline", look="Red")
+        err, z = await call("set_look", zone="roofline", look="candy")
+        assert not err and store.state["palettes"][MACS[0]][0] == "00ff00" and ctl.state[MACS[0]]["program"] >= P.FIRST_DIY
+        err, saved = await call("save_look", name="Evening")
+        assert not err and saved["saved_look"]["id"] == "evening" and saved["strings"]["Middle roof"].startswith("pattern"), saved
+        err, out = await call("set_schedule", zone="roofline", on="17:30", off="6h", look="Candy cane", enabled=True)
+        assert not err and out["schedule"]["on"] == "17:30" and out["schedule"]["off"] == "6h", out
+        assert out["schedule"]["look"] == "pattern: candy cane" and out["status"]["now"] in ("on", "off"), out
+        err, sch = await call("get_schedules")
+        assert next(z for z in sch["zones"] if z["id"] == "roofline")["schedule"]["enabled"]
+        err, z = await call("resume_schedule", zone="roofline")
+        assert not err, z
+        err, _ = await call("set_schedule", zone="roofline", enabled=False)
+        assert not err and not store.config["schedules"]["roofline"]["enabled"]
+        # a string that doesn't answer the read-back is read again before the tool reports; nothing is sent again
+        hub.ignore_a6.add(MACS[1])
+
+        async def answer_later():
+            await asyncio.sleep(3.5)
+            hub.ignore_a6.discard(MACS[1])
+        later = asyncio.create_task(answer_later())
+        n = len(hub.frames)
+        err, z = await call("set_power", zone="roofline", on=False)
+        await later
+        s1 = next(x for x in z["strings"] if x["name"] == "String 2")
+        assert not err and s1["on"] is False and "confirmed" not in s1 and not s1.get("warning"), z
+        assert [op[0] for _, op in hub.frames[n:] if op[0] != 0xA6] == [0xBD], hub.frames[n:]
+        # still not answering: reported as unconfirmed, and get_lights reads it again once it answers
+        hub.ignore_a6.add(MACS[1])
+        await ctl.refresh([MACS[1]])
+        s1 = next(x for x in (await (await client.get("/api/summary")).json())["strings"] if x["name"] == "String 2")
+        assert s1["confirmed"] is False and "before the last change" in s1["warning"], s1
+        hub.ignore_a6.discard(MACS[1])
+        err, lights = await call("get_lights")
+        s1 = next(x for x in lights["strings"] if x["name"] == "String 2")
+        assert "confirmed" not in s1 and s1["on"] is False, s1
+        # a change sent to a string that then didn't answer is still checked when it does answer
+        hub.ignore_a6.add(MACS[1])
+        await client.post("/api/zones/roofline/power", json={"on": True})
+        await wait_for(lambda: ctl.unconfirmed.get(MACS[1]) == {"power": True}, 6)
+        hub.strings[MACS[1]]["power"] = 0                     # it "didn't take it"
+        hub.ignore_a6.discard(MACS[1])
+        await ctl.refresh([MACS[1]])
+        assert ctl.state[MACS[1]]["warning"] == "didn't take the last change" and not ctl.unconfirmed
+        await client.post("/api/zones/roofline/power", json={"on": True})
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[1]]["power"])
+
+        # mistakes come back as tool errors the agent can read
+        for name, args, words in (("set_power", {"zone": "nowhere", "on": True}, "no zone"),
+                                  ("set_look", {"look": "Red", "style": "wobble"}, "style"),
+                                  ("set_look", {"look": "Evening", "speed": 3}, "saved look"),
+                                  ("show_pattern", {"colours": ["blue"]}, "rrggbb"),
+                                  ("set_schedule", {"zone": "all", "look": "Red"}, "on and off"),
+                                  ("set_brightness", {}, "percent"),
+                                  ("set_brightness", {"percent": 0}, "1 to 100"),
+                                  ("set_brightness", {"percent": True}, "integer"),
+                                  ("set_power", {"on": True, "colour": "red"}, "unknown argument 'colour'"),
+                                  ("set_schedule", {"zone": "roofline", "days": {"Saturday": 5}}, "string or null")):
+            err, text = await call(name, **args)
+            assert err and words in text, (name, text)
+        assert (await rpc("tools/call", {"name": "reset_hub", "arguments": {}}))["error"]["code"] == -32602
+        assert (await rpc("resources/list"))["error"]["code"] == -32601
+        assert (await client.get("/mcp")).status == 405
+        assert (await client.post("/mcp", data="{oops")).status == 400
+        ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        assert (await client.post("/mcp", json=ping, headers={"Origin": "https://evil.example"})).status == 403
+        batch = await client.post("/mcp", json=[ping, {"jsonrpc": "2.0", "method": "notifications/initialized"}])
+        assert [m["id"] for m in await batch.json()] == [1]
+        tok = TestClient(TestServer(make_app(ctl, CATALOGUE, ROOT / "web", sched, mcp_token="s3cret")))
+        await tok.start_server()
+        try:
+            assert (await tok.post("/mcp", json=ping)).status == 401
+            assert (await tok.post("/mcp", json=ping, headers={"Authorization": "Bearer nope"})).status == 401
+            assert (await tok.post("/mcp", json=ping, headers={"Authorization": "Bearer s3cret"})).status == 200
+        finally:
+            await tok.close()
 
         # live events reach the page
         resp = await client.get("/api/events")
@@ -417,8 +643,8 @@ async def test_service():
         await wait_for(lambda: link.connected and hub.connections == 3, 8)
 
         # bad input
-        assert (await client.post("/api/zones/nope/power", json={"on": True})).status == 409
-        assert (await client.post("/api/zones/all/look", json={"program": 99})).status == 409
+        assert (await client.post("/api/zones/nope/power", json={"on": True})).status == 404
+        assert (await client.post("/api/zones/all/look", json={"program": 99})).status == 404
         assert (await client.post("/api/zones/all/style", json={"mode": "wobble"})).status == 400
 
         # the page is served
@@ -434,5 +660,6 @@ if __name__ == "__main__":
     test_frames()
     test_parser_on_captures()
     test_schedule_plan()
+    test_actions_words()
     asyncio.run(test_service())
     print("all tests passed")

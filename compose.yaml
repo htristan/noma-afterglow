@@ -17,3 +17,4 @@ services:
       WEB_PORT: "8090"
       TZ: ${TZ:-America/Toronto}   # your time zone: schedules and sunset times use it
       ANNOUNCE_IP: ${ANNOUNCE_IP:-}   # only needed on a host with more than one LAN address
+      MCP_TOKEN: ${MCP_TOKEN:-}       # if set, the MCP endpoint (/mcp) wants "Authorization: Bearer <token>"

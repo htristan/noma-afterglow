@@ -35,6 +35,8 @@ class HubLink:
         self.strings = []                 # [(mac, online)] from the last ble?
         self._waiters = []                # [(predicate, future)]
         self._wlock = asyncio.Lock()
+        self._rlock = asyncio.Lock()     # one request waiting for an answer at a time: the hub drops a read
+                                         # that arrives while it's still busy with a timer write
         self._last_send = 0.0
         self._session = None
         self._have_conn = asyncio.Event()
@@ -56,17 +58,18 @@ class HubLink:
 
     async def request(self, data, predicate, timeout=3.0):
         """Send bytes and wait for the first message that matches predicate."""
-        fut = asyncio.get_running_loop().create_future()
-        entry = (predicate, fut)
-        self._waiters.append(entry)
-        try:
-            await self.send(data)
-            return await asyncio.wait_for(fut, timeout)
-        except asyncio.TimeoutError:
-            return None
-        finally:
-            if entry in self._waiters:
-                self._waiters.remove(entry)
+        async with self._rlock:
+            fut = asyncio.get_running_loop().create_future()
+            entry = (predicate, fut)
+            self._waiters.append(entry)
+            try:
+                await self.send(data)
+                return await asyncio.wait_for(fut, timeout)
+            except asyncio.TimeoutError:
+                return None
+            finally:
+                if entry in self._waiters:
+                    self._waiters.remove(entry)
 
     async def send(self, data):
         if not self.connected:
