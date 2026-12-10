@@ -7,7 +7,7 @@ import re
 import time
 
 from . import protocol as P
-from .store import ZoneError  # noqa: F401  (raised here, and imported from here by the web API and scheduler)
+from .store import NotFound, ZoneError  # noqa: F401  (also imported from here by the scheduler)
 
 log = logging.getLogger("noma.controller")
 
@@ -86,7 +86,7 @@ class Controller:
     def _targets(self, zid):
         zone = self.store.zone(zid)
         if not zone:
-            raise ZoneError(f"no zone {zid!r}")
+            raise NotFound(f"no zone {zid!r}")
         if not self.link.connected:
             raise ZoneError("the hub isn't connected")
         online = dict(self.link.strings)
@@ -146,7 +146,7 @@ class Controller:
             return [P.palette(colours), P.style(mode), P.speed(speed)], {"mode": P.MODE_NAMES[mode]}, colours
         program = int(look["program"])
         if program not in self.catalogue:
-            raise ZoneError(f"unknown program {program}")
+            raise NotFound(f"unknown program {program}")
         if self.catalogue[program]["kind"] == "show":
             if look.get("speed"):         # the speed slider changes shows too (seen on the lights)
                 return [P.show(program), P.speed(speed)], {"program": program, "speed": speed}, None
@@ -214,7 +214,7 @@ class Controller:
         (schedules: the schedule says the zone is on)."""
         saved = self.store.saved_look(lid)
         if not saved:
-            raise ZoneError(f"no saved look {lid!r}")
+            raise NotFound(f"no saved look {lid!r}")
         macs = [m for m in self._targets(zid) if m in saved["strings"]]
         if not macs:
             raise ZoneError("that look has nothing saved for these strings")
@@ -290,7 +290,7 @@ class Controller:
     async def play_pattern(self, pid, zid="all"):
         p = self.store.pattern(pid)
         if not p:
-            raise ZoneError(f"no pattern {pid!r}")
+            raise NotFound(f"no pattern {pid!r}")
         await self.pattern(zid, p["colours"], p["mode"], p["speed"])
 
     # ---------- identify ----------

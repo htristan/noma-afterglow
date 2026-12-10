@@ -30,6 +30,10 @@ phone-friendly web app you can add to your home screen.
 - **Schedules:** on at sunset or a set time, off at a time, a different look per day, holiday looks by date
 - **The hub's own timer as a backup**, so the lights still switch on and off if the service is down
 - **True state:** it reads each string back, so the page shows what the lights are actually doing
+- **Ask an AI agent:** an [MCP](https://modelcontextprotocol.io) endpoint lets Claude (or another agent) work the
+  lights: "turn the lights off", "something warm on the peak", "come on at sunset and play the light show on
+  Saturdays"
+- **An HTTP API** for scripts and home automation ([docs/API.md](docs/API.md))
 
 ## What you need
 
@@ -60,6 +64,29 @@ them into zones in Setup › Strings: **Identify** blinks a string so you can te
 a zone you can tap strings on the house picture to add or remove them. Under **House picture**, draw where each
 string hangs: drag its corners, tap the wire to add a corner, and flip it so bulb 1 is at the right end.
 
+## Ask Claude to work the lights
+
+Afterglow has an MCP endpoint at `http://<that computer>:8090/mcp`. An agent connected to it can see the lights and
+schedules, switch zones on and off, set brightness, play any look by name, design and save its own patterns, save
+the current look, and create or change schedules. It can't delete anything or change the setup.
+
+**Claude Code:**
+```sh
+claude mcp add --transport http afterglow http://<that computer>:8090/mcp
+```
+
+**Claude Desktop** reaches servers on your network through [mcp-remote](https://www.npmjs.com/package/mcp-remote)
+(it needs Node). In Settings › Developer › Edit Config, add:
+```json
+{"mcpServers": {"afterglow": {"command": "npx", "args": ["-y", "mcp-remote", "http://<that computer>:8090/mcp", "--allow-http"]}}}
+```
+
+To require a token, set `MCP_TOKEN` in `.env`, and pass it as a header: `--header "Authorization: Bearer <token>"`
+for Claude Code, or `"--header", "Authorization: Bearer <token>"` in the mcp-remote arguments.
+
+Then ask away: "what are the lights doing?", "make the roofline a candy cane and save it", "dim everything to 40%",
+"have the peak come on 15 minutes before sunset and go off at 11".
+
 ## Good to know
 
 - **The official app and Afterglow take turns.** The hub serves whichever controller announced itself last. Use the
@@ -73,6 +100,8 @@ string hangs: drag its corners, tap the wire to add a corner, and flip it so bul
 
 - **There's no login.** Anyone who can reach the page can control your lights. Keep it on your home network, or
   reach it from outside through a VPN such as Tailscale. Don't expose it to the internet as it is.
+- The MCP endpoint and the API give no more than the page does. `MCP_TOKEN` adds a token to the MCP endpoint, and
+  it refuses requests from web pages on other sites.
 - **The hub has no authentication either.** Anything on your network can talk to it, with or without Afterglow.
 - Some hub commands can break the hub: `updateHUB`, `reset`, `delete`, `setWi` and `setEth`. Afterglow never sends
   them, and the command-line tool doesn't either. If you experiment with the protocol, leave them alone.
@@ -81,7 +110,9 @@ string hangs: drag its corners, tap the wire to add a corner, and flip it so bul
 
 - `docs/PROTOCOL.md`: the hub protocol (discovery, commands, the light-frame format, state readback, timers, every
   program id)
-- `noma/`: the service (protocol, hub connection, controller, scheduler, web API); `web/index.html`: the app
+- `docs/API.md`: the HTTP API and the MCP tools
+- `noma/`: the service (protocol, hub connection, controller, scheduler); `noma/actions.py`: everything you can do,
+  which the web API (`noma/web.py`) and the MCP endpoint (`noma/mcp.py`) both call; `web/index.html`: the app
 - `tools/noma.py`: a command-line controller for testing (`python3 tools/noma.py status`, `state`, `color red`,
   `show rainbow`, `-s 1,2` to target strings). Stop the service first: only one controller can hold the hub.
 - `tools/relay.py`: sits between the official app and the hub and logs what they say, for working out new commands

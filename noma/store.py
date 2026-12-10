@@ -8,6 +8,10 @@ from pathlib import Path
 class ZoneError(Exception):
     """Something the page asked for that can't be done as things stand (shown to the user as is)."""
 
+
+class NotFound(ZoneError):
+    """A zone, string, look or pattern that doesn't exist."""
+
 DEFAULT_CONFIG = {
     "strings": [],      # [{"mac": "a4:c1:38:..", "name": "Middle roof"}], in ble? order
     "zones": [],        # [{"id": "roofline", "name": "Roofline", "strings": [mac, ...]}]; "all" is implicit
@@ -81,7 +85,7 @@ class Store:
         for s in self.config["strings"]:
             if s["mac"] == mac:
                 return s
-        raise ZoneError(f"no string {mac}")
+        raise NotFound(f"no string {mac}")
 
     def rename_string(self, mac, name):
         name = str(name or "").strip()[:30]
@@ -145,7 +149,7 @@ class Store:
             raise ZoneError("“All” is always every string")
         z = next((x for x in self.config["zones"] if x["id"] == zid), None) if zid else None
         if zid and not z:
-            raise ZoneError(f"no zone {zid!r}")
+            raise NotFound(f"no zone {zid!r}")
         if z:
             clash = self._schedule_clash(zid, macs)
             if clash:
@@ -163,7 +167,7 @@ class Store:
         if zid == "all":
             raise ZoneError("“All” can't be deleted")
         if not any(z["id"] == zid for z in self.config["zones"]):
-            raise ZoneError(f"no zone {zid!r}")
+            raise NotFound(f"no zone {zid!r}")
         self.config["zones"] = [z for z in self.config["zones"] if z["id"] != zid]
         self.config.get("schedules", {}).pop(zid, None)
         self.state.get("applied", {}).pop(zid, None)
@@ -221,7 +225,7 @@ class Store:
         entry = {"name": name, "colours": colours, "mode": mode, "speed": speed}
         p = self.pattern(pid) if pid else None
         if pid and not p:
-            raise KeyError(f"no pattern {pid!r}")
+            raise NotFound(f"no pattern {pid!r}")
         if p:
             p.update(entry)
         else:

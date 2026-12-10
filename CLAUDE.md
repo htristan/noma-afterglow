@@ -13,8 +13,11 @@ personal detail (IP addresses, MAC addresses, hostnames, domains, names) out of 
 - `docs/PROTOCOL.md`: the hub protocol (transport, text commands, frame format, opcodes, state readback, timers,
   all 44 program ids)
 - `docs/programs.json`: program ids, names, menus and preview colours
-- `noma/`: the service (protocol, hub link, controller, scheduler, web API); `web/index.html`: the app (one file,
+- `noma/`: the service (protocol, hub link, controller, scheduler); `web/index.html`: the app (one file,
   plain JS); `web/previews.json`: preview animations (8 bulbs per frame) for every theme, style and show
+- `noma/actions.py`: everything you can do with the lights, with names resolved and input checked. The HTTP API
+  (`noma/web.py`, documented in `docs/API.md`) and the MCP endpoint (`noma/mcp.py`, at `/mcp`) are thin layers over
+  it; a later bridge (Matter, Home Assistant) should be too. New features go in actions first.
 - `tools/noma.py`: low-level command-line controller, for debugging
 
 ## How it works (short)

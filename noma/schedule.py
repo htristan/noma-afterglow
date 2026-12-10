@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo
 
 from . import protocol as P
 from . import sun
-from .controller import ZoneError
+from .controller import NotFound, ZoneError
 
 log = logging.getLogger("noma.schedule")
 
@@ -434,7 +434,7 @@ class Scheduler:
 
     def set_schedule(self, zid, raw, catalogue):
         if not self.store.zone(zid):
-            raise ZoneError(f"no zone {zid!r}")
+            raise NotFound(f"no zone {zid!r}")
         s = check_schedule(raw, catalogue, self.store)
         if s["enabled"]:
             mine = set(self.zone_macs(zid))
