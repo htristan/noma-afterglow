@@ -51,6 +51,8 @@ All `POST`, on a zone: `/api/zones/{zone}/...`. Add `?wait` to get the zone back
 
 Also: `POST /api/refresh` reads every string back now; `POST /api/hub/pause {"paused": true}` lets go of the hub so
 the NOMA app can use it (and stops announcing), `false` takes it back.
+`POST /api/hub/forget` lets go of the hub this service has remembered (by its MAC address), so the next NOMA hub that
+connects is used instead, for a replaced hub. It's refused when the hub is set with `HUB_MAC`.
 
 ## Favourites, saved looks and patterns
 

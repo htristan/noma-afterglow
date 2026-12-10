@@ -16,8 +16,8 @@ HUB_MAC = "b4e62d000001"
 
 
 class FakeHub:
-    def __init__(self, udp_port, hub_port, online=(1, 1, 1)):
-        self.udp_port, self.hub_port = udp_port, hub_port
+    def __init__(self, udp_port, hub_port, online=(1, 1, 1), hub_mac=HUB_MAC):
+        self.udp_port, self.hub_port, self.hub_mac = udp_port, hub_port, hub_mac
         self.online = list(online)
         self.strings = {m: {"power": 1, "brightness": 75, "mode": 2, "speed": 1, "program": 10} for m in MACS}
         self.timers = {m: bytes([0, 6, 0, 0, 12, 0]) for m in MACS}
@@ -26,6 +26,7 @@ class FakeHub:
         self.writer = None
         self.connections = 0
         self.ignore_a6 = set()      # MACs that won't answer state queries
+        self.away = False           # ignore announces (another controller, like the NOMA app, has the hub)
 
     async def start(self):
         loop = asyncio.get_running_loop()
@@ -33,7 +34,7 @@ class FakeHub:
 
         class Proto(asyncio.DatagramProtocol):
             def datagram_received(self, data, addr):
-                if len(data) == 4 and hub.writer is None:
+                if len(data) == 4 and hub.writer is None and not hub.away:
                     asyncio.ensure_future(hub.dial(socket.inet_ntoa(data)))
 
         self.transport, _ = await loop.create_datagram_endpoint(Proto, local_addr=("127.0.0.1", self.udp_port))
@@ -49,7 +50,7 @@ class FakeHub:
             return
         self.writer = writer
         self.connections += 1
-        writer.write(b"mac" + HUB_MAC.encode() + b"\xff\x00\x00")
+        writer.write(b"mac" + self.hub_mac.encode() + b"\xff\x00\x00")
         buf = b""
         try:
             while True:
@@ -65,7 +66,8 @@ class FakeHub:
             if self.writer is writer:
                 self.writer = None
 
-    def drop(self):
+    def drop(self, away=False):
+        self.away = away
         if self.writer not in (None, True):
             self.writer.close()
         self.writer = None

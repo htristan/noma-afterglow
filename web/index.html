@@ -263,7 +263,11 @@ dt { color:var(--muted); } dd { margin:0; word-break:break-all; }
           <div><div>Pause for the NOMA app</div><div class="small">Let go of the hub so the NOMA app can use it, for pairing new strings.</div></div>
           <label class="switch"><input type="checkbox" id="pause"><span></span></label>
         </div>
-        <div style="margin-top:12px"><button class="btn" id="refresh">Read the strings again</button></div>
+        <div id="otherhubs" class="small" style="margin-top:12px" hidden></div>
+        <div class="row" style="margin-top:12px;justify-content:flex-start;gap:8px">
+          <button class="btn" id="refresh">Read the strings again</button>
+          <button class="btn" id="forgethub" hidden>Forget this hub</button>
+        </div>
       </div>
       <h2>Hub timer backup</h2>
       <div class="card">
@@ -784,7 +788,14 @@ function renderSetup() {
   const h = S.hub;
   $("hubinfo").innerHTML = `<dt>Status</dt><dd>${h.connected ? "Connected" : h.paused ? "Paused" : "Not connected"}</dd>`
     + (h.since && h.connected ? `<dt>Since</dt><dd>${new Date(h.since * 1000).toLocaleString()}</dd>` : "")
+    + (h.hub_mac ? "" : `<dt>Hub</dt><dd>Looking for it on the network…</dd>`)
+    + (h.hub_addr ? `<dt>Address</dt><dd>${esc(h.hub_addr)}</dd>` : "")
     + `<dt>Firmware</dt><dd>${esc(h.firmware || "–")}</dd><dt>Hub MAC</dt><dd>${esc(h.hub_mac || "–")}</dd>`;
+  const others = h.other_hubs || [];
+  $("otherhubs").hidden = !others.length;
+  $("otherhubs").textContent = others.length ? `Another hub tried to connect (${others.map(o => `${o.mac} at ${o.addr}`).join(", ")}). `
+    + (h.hub_mac_fixed ? "Only the one set with HUB_MAC is used." : "If you've replaced your hub, forget this one and the new one is used.") : "";
+  $("forgethub").hidden = !h.hub_mac || h.hub_mac_fixed;
   $("pause").checked = h.paused;
   $("backup").checked = S.hub_timer.backup;
   const fmt12 = hm => { const [a, b] = hm.split(":").map(Number); return new Date(2000, 0, 1, a, b).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).toLowerCase(); };
@@ -1270,6 +1281,10 @@ document.addEventListener("click", async e => {
   else if (b.id === "savelook" || b.id === "savelook2") { await saveLook(); render(); }
   else if (b.id === "gosched") { tab = localStorage.tab = "setup"; sec = localStorage.sec = "schedule"; render(); window.scrollTo(0, 0); }
   else if (b.id === "refresh") { post("/api/refresh", {}); }
+  else if (b.id === "forgethub") {
+    if (confirm("Forget this hub? The service lets go of it and uses the next NOMA hub that answers on your network (usually the same one, a few seconds later). Strings, zones and schedules stay as they are."))
+      post("/api/hub/forget", {});
+  }
   else if (b.id === "s-save") {
     b.disabled = true;
     if (await post(`/api/schedules/${encodeURIComponent(zone().id)}`, readSchedule(), "PUT")) { schedDirty = false; toast("Schedule saved", true); }

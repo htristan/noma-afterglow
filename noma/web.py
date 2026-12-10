@@ -195,6 +195,11 @@ def make_app(controller, catalogue, web_dir, scheduler=None, mcp_token=None):
         await a.refresh()
         return ok()
 
+    @routes.post("/api/hub/forget")
+    async def forget_hub(request):
+        a.forget_hub()
+        return ok()
+
     @routes.post("/api/hub/pause")
     async def pause(request):
         a.pause((await body(request))["paused"])

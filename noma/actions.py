@@ -408,6 +408,13 @@ class Actions:
         """Let go of the hub so the NOMA app can use it (and stop announcing), or take it back."""
         self.ctl.link.set_paused(bool(paused))
 
+    def forget_hub(self):
+        """Unpin the hub: the next NOMA hub that connects is used instead (for a replaced hub)."""
+        try:
+            self.ctl.link.forget_hub()
+        except ValueError as e:
+            raise ZoneError(str(e))
+
     # ---------- favourites, saved looks, patterns ----------
 
     def favourite(self, program, on):

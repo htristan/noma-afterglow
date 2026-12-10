@@ -45,22 +45,27 @@ phone-friendly web app you can add to your home screen.
 
 ## Setup
 
-1. Find your hub's address in your router's device list (it's an Espressif / ESP32 device), and give it a fixed
-   lease so it doesn't change.
-2. On the computer that will run it, make a folder and get the two setup files:
+1. On the computer that will run it, make a folder and get the two setup files:
    ```sh
    mkdir afterglow && cd afterglow
    curl -fsSLO https://raw.githubusercontent.com/htristan/noma-afterglow/main/compose.yaml
    curl -fsSL -o .env https://raw.githubusercontent.com/htristan/noma-afterglow/main/.env.example
    ```
-   Edit `.env`: set `HUB_IP` to the hub's address and `TZ` to your time zone.
-3. Start it:
+   Edit `.env`: set `TZ` to your time zone.
+2. Start it:
    ```sh
    docker compose up -d
    ```
    This downloads the ready-made image (`ghcr.io/htristan/noma-afterglow`, for Intel/AMD and ARM such as a
    Raspberry Pi). Your settings are kept in the `data` folder next to `compose.yaml`.
-4. Open `http://<that computer>:8090` on your phone, and add it to your home screen.
+3. Open `http://<that computer>:8090` on your phone, and add it to your home screen.
+
+You don't need the hub's address. Afterglow finds the hub the way the NOMA app does: it announces itself on the
+network and the hub connects to it. It then remembers that hub by its MAC address, so it keeps working if the hub's
+address changes, and ignores any other hub. If you replace the hub, use **Setup › Hub › Forget this hub**. Two
+optional settings in `.env` make it stricter: `HUB_IP` accepts the hub only from that address, and `HUB_MAC` picks
+the hub when there's more than one on your network. The hub has to be on the same network (subnet) as the computer,
+since the announcement is a broadcast.
 
 To update to the latest version:
 ```sh

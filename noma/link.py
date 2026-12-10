@@ -4,6 +4,10 @@ The hub connects to *us*: we broadcast our IPv4 to UDP 5987 and it dials back on
 whichever controller announced itself last, so if the NOMA app grabs it we lose the socket and announce
 again. All writes go through one queue with a small gap between them, so the hub (and the BLE link
 behind it) is never flooded.
+
+Finding the hub needs no address: the broadcast reaches it, and it opens with `mac<its MAC>`. The first hub to
+connect is pinned by that MAC (saved through on_pin), so later connections are accepted from whatever address it
+has then, and any other hub is refused. hub_ip, when given, also refuses connections from any other address.
 """
 import asyncio
 import logging
@@ -14,11 +18,22 @@ from . import protocol as P
 
 log = logging.getLogger("noma.link")
 
+HELLO_TIMEOUT = 5.0     # the hub says hello as soon as it connects, and hangs up itself after about 3 s
+
+
+def norm_mac(mac):
+    """'B4E62D000001' or 'b4:e6:2d:00:00:01' -> 'b4:e6:2d:00:00:01'; None if it isn't a MAC."""
+    h = "".join(c for c in str(mac or "").lower() if c not in ":-")
+    if len(h) != 12 or any(c not in "0123456789abcdef" for c in h):
+        return None
+    return ":".join(h[i:i + 2] for i in range(0, 12, 2))
+
 
 class HubLink:
-    def __init__(self, hub_ip, listen_port=8080, announce_to=("255.255.255.255", 5987),
-                 announce_ip=None, send_gap=0.15, on_connect=None, on_message=None, on_change=None):
-        self.hub_ip = hub_ip
+    def __init__(self, hub_ip=None, listen_port=8080, announce_to=("255.255.255.255", 5987),
+                 announce_ip=None, send_gap=0.15, on_connect=None, on_message=None, on_change=None,
+                 hub_mac=None, hub_mac_fixed=False, on_pin=None):
+        self.hub_ip = hub_ip or None
         self.listen_port = listen_port
         self.announce_to = announce_to
         self.announce_ip = announce_ip
@@ -30,7 +45,11 @@ class HubLink:
         self.connected = False
         self.paused = False
         self.version = None
-        self.hub_mac = None
+        self.hub_mac = norm_mac(hub_mac)  # the pinned hub; None: the next hub to connect gets pinned
+        self.hub_mac_fixed = bool(hub_mac_fixed and self.hub_mac)   # set by the user (HUB_MAC), not learned
+        self.on_pin = on_pin              # callback(mac or None) when the pinned hub changes
+        self.hub_addr = None              # where the pinned hub last connected from
+        self.others = {}                  # other hubs that tried to connect: {mac: address}
         self.since = None
         self.strings = []                 # [(mac, online)] from the last ble?
         self._waiters = []                # [(predicate, future)]
@@ -49,6 +68,17 @@ class HubLink:
         log.info("listening for the hub on TCP %d", self.listen_port)
         async with server:
             await asyncio.gather(self._announce_loop(), self._keepalive_loop())
+
+    def forget_hub(self):
+        """Unpin the hub: the next one to connect is pinned instead (for a replaced hub)."""
+        if self.hub_mac_fixed:
+            raise ValueError("the hub is set with HUB_MAC; change it there")
+        self.hub_mac, self.hub_addr, self.version = None, None, None
+        self.others.clear()
+        if self.on_pin:
+            self.on_pin(None)
+        self._drop("hub forgotten")
+        self._changed()
 
     def set_paused(self, paused):
         self.paused = paused
@@ -104,10 +134,14 @@ class HubLink:
     def _my_ip(self):
         if self.announce_ip:
             return self.announce_ip
+        # the address that routes towards the hub (or, before we know where it is, the default route);
+        # a UDP connect sends nothing
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
-            s.connect((self.hub_ip, 9))
+            s.connect((self.hub_ip or self.hub_addr or "1.1.1.1", 9))
             return s.getsockname()[0]
+        except OSError as e:
+            raise OSError(f"{e}; set ANNOUNCE_IP to this machine's LAN address") from None
         finally:
             s.close()
 
@@ -128,20 +162,60 @@ class HubLink:
             await asyncio.sleep(backoff)
             backoff = min(backoff * 1.2, 5.0)
 
+    async def _hello(self, reader, parser):
+        """Wait for the hub's hello; returns (its MAC, messages that came after it), or None."""
+        async def read():
+            while True:
+                data = await reader.read(4096)
+                if not data:
+                    return None
+                msgs = parser.feed(data)
+                for i, m in enumerate(msgs):
+                    if m.kind == "hello":
+                        return norm_mac(m.mac), msgs[i + 1:]
+        try:
+            return await asyncio.wait_for(read(), HELLO_TIMEOUT)
+        except (asyncio.TimeoutError, ConnectionError, OSError):
+            return None
+
     async def _accept(self, reader, writer):
         peer = writer.get_extra_info("peername")[0]
-        if peer != self.hub_ip or self.paused:
+        if (self.hub_ip and peer != self.hub_ip) or self.paused:
             log.warning("refusing connection from %s", peer)
             writer.close()
             return
+        parser = P.StreamParser()
+        hello = await self._hello(reader, parser)
+        if not hello or not hello[0]:
+            log.warning("refusing connection from %s: it didn't say hello like a NOMA hub", peer)
+            writer.close()
+            return
+        mac, early = hello
+        if self.paused:
+            writer.close()
+            return
+        if self.hub_mac and mac != self.hub_mac:
+            if self.others.get(mac) != peer:
+                log.warning("refusing hub %s at %s: this service uses hub %s", mac, peer, self.hub_mac)
+                self.others[mac] = peer
+                self._changed()
+            writer.close()
+            return
+        if not self.hub_mac:
+            log.info("found hub %s at %s; using it from now on", mac, peer)
+            self.hub_mac = mac
+            if self.on_pin:
+                self.on_pin(mac)
+        self.hub_addr = peer
         if self._session:
             self._drop("hub reconnected")
         self.reader, self.writer = reader, writer
         self.connected, self.since = True, time.time()
         session = self._session = object()
-        log.info("hub connected from %s", peer)
-        parser = P.StreamParser()
+        log.info("hub %s connected from %s", mac, peer)
         handshake = asyncio.create_task(self._handshake(session))
+        for m in early:
+            self._dispatch(m)
         try:
             while True:
                 data = await reader.read(4096)
@@ -211,8 +285,6 @@ class HubLink:
                     self._changed()
 
     def _dispatch(self, m):
-        if m.kind == "hello":
-            self.hub_mac = m.mac
         for entry in list(self._waiters):
             pred, fut = entry
             if not fut.done() and pred(m):
@@ -228,4 +300,5 @@ class HubLink:
 
     def status(self):
         return {"connected": self.connected, "paused": self.paused, "firmware": self.version,
-                "hub_mac": self.hub_mac, "since": self.since}
+                "hub_mac": self.hub_mac, "hub_mac_fixed": self.hub_mac_fixed, "hub_addr": self.hub_addr,
+                "since": self.since, "other_hubs": [{"mac": m, "addr": a} for m, a in self.others.items()]}
