@@ -3,6 +3,7 @@ phone size, and puts each shot in a plain phone frame.
 
     .venv/bin/pip install playwright pillow   # once; uses your installed Google Chrome
     .venv/bin/python tools/screenshots.py   # writes docs/screenshots/*.png
+    .venv/bin/python tools/screenshots.py zones house   # only those
 
 Never touches real lights: the service only talks to tests/fakehub.py on 127.0.0.1, with throwaway settings.
 """
@@ -120,17 +121,48 @@ def phone(shot):
     return out
 
 
-def shoot():
+PEAK = "a4:c1:38:00:00:03"                                # deploy/config.example.json
+
+
+def below_house(page, heading):
+    """Scroll so a section heading sits just under the sticky house, with the blank space above the heading under
+    the house's faded bottom edge (anything else there would show through)."""
+    page.add_style_tag(content="main { padding-bottom: 900px !important; }")   # room to scroll that far (off screen)
+    page.evaluate("""text => { const h = [...document.querySelectorAll("#sec-strings h2")].find(e => e.textContent === text);
+        const house = document.querySelector(".house");
+        window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - house.offsetHeight - 2); }""", heading)
+
+
+def zone_editor(page):
+    page.click('[data-zedit="roofline"]')
+    below_house(page, "Zones")
+
+
+def house_editor(page):
+    page.click("#l-edit")
+    page.click(f'[data-lstr="{PEAK}"]')
+    page.evaluate("() => { led.sel = 1; drawLayout(); }")   # the top corner picked, as after a tap
+    below_house(page, "House picture")
+
+
+def shoot(only=()):
     OUT.mkdir(parents=True, exist_ok=True)
-    screens = [  # file, saved page settings, then an optional click
+    screens = [  # file, saved page settings, then an optional click (a selector) or steps (a function of the page)
         ("now", {"tab": "now", "zone": "all"}, None),
         ("looks", {"tab": "looks", "zone": "all", "cat": "classics"}, None),
         ("create", {"tab": "looks", "zone": "peak", "cat": "yours"}, "[data-edit]"),
         ("schedule", {"tab": "setup", "zone": "all", "sec": "schedule"}, None),
+        ("zones", {"tab": "setup", "zone": "roofline", "sec": "strings"}, zone_editor),
+        ("house", {"tab": "setup", "zone": "all", "sec": "strings"}, house_editor),
     ]
+    unknown = set(only) - {name for name, _, _ in screens}
+    if unknown:
+        raise SystemExit(f"no screenshot called {', '.join(sorted(unknown))}")
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         for name, ls, click in screens:
+            if only and name not in only:
+                continue
             ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
                                       color_scheme="dark", reduced_motion="reduce")
             page = ctx.new_page()
@@ -138,7 +170,9 @@ def shoot():
                                  f"Object.entries({json.dumps(ls)}).forEach(([k, v]) => localStorage[k] = v); }}")
             page.goto(BASE + "/")
             page.wait_for_selector("#hubline .dot.ok")
-            if click:
+            if callable(click):
+                click(page)
+            elif click:
                 page.click(click)
             page.wait_for_timeout(900)
             raw = OUT / f"{name}.png"
@@ -162,7 +196,7 @@ def main():
              len(api("GET", "/api/state")["strings"]) == 3, "the fake hub")
         sample_data()
         settle()
-        shoot()
+        shoot(sys.argv[1:])
     finally:
         for p in procs:
             p.terminate()

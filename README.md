@@ -7,10 +7,14 @@ your own network: no cloud, no account, and it keeps working whatever happens to
 > Tire. NOMA is a trademark of its owner, used here only to say which lights this works with.
 
 <p align="center">
-  <img src="docs/screenshots/now.png" width="24%" alt="Now: the house with each string's look, zones, power, brightness and style">
-  <img src="docs/screenshots/looks.png" width="24%" alt="Looks: themes with colour previews and favourites">
-  <img src="docs/screenshots/create.png" width="24%" alt="Create: painting a custom pattern bulb by bulb">
-  <img src="docs/screenshots/schedule.png" width="24%" alt="Schedule: on at sunset, off at a time, with a saved look">
+  <img src="docs/screenshots/now.png" width="30%" alt="Now: the house with each string's look, zones, power, brightness and style">
+  <img src="docs/screenshots/looks.png" width="30%" alt="Looks: themes with colour previews and favourites">
+  <img src="docs/screenshots/create.png" width="30%" alt="Create: painting a custom pattern bulb by bulb">
+</p>
+<p align="center">
+  <img src="docs/screenshots/schedule.png" width="30%" alt="Schedule: on at sunset, off at a time, with a saved look">
+  <img src="docs/screenshots/zones.png" width="30%" alt="Zones: picking a zone's strings, which light up on the house">
+  <img src="docs/screenshots/house.png" width="30%" alt="House picture: drawing where a string hangs by dragging its corners">
 </p>
 
 ## What it does
