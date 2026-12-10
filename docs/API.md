@@ -86,7 +86,9 @@ change by hand holds until the next one. A string can follow only one schedule.
 - `days`: a different look on some days; `null` puts a day back to the default
 - `holiday_looks`: whether holiday looks win on their dates
 
-Saving a schedule (either way) applies it straight away: the zone switches to what the schedule says for now.
+Saving a schedule (either way) changes the lights now only if it changes what the zone should be doing at this
+moment: a new schedule or one switched back on, a new look while it's meant to be on, or an on or off time moved
+past now. Then the zone switches to that. Other edits leave changes made by hand alone.
 
 `PUT /api/schedules/{zone}` replaces the whole schedule, in the stored form described in `noma/schedule.py` (the
 page uses this; `on`, `off` and looks may also be given in words). Both answer `{"schedule": {...stored form}}`.

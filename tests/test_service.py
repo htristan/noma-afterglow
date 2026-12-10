@@ -348,6 +348,29 @@ async def test_service():
         # ...until "back to the schedule"
         assert (await client.post("/api/zones/roofline/resume")).status == 200
         await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"])
+        # editing the schedule leaves a change by hand alone, unless the edit changes what should be on now
+        await client.post("/api/zones/roofline/power", json={"on": False})
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[0]]["power"])
+        later = {**plan, "off": {"at": "time", "time": hm(timedelta(hours=2))}}
+        assert (await client.put("/api/schedules/roofline", json=later)).status == 200
+        n = len(hub.frames)
+        await sched.tick()
+        await asyncio.sleep(0.4)
+        assert not ctl.state[MACS[0]]["power"] and not [f for f in hub.frames[n:] if f[1][0] != 0xA6]
+        await client.put("/api/schedules/roofline", json={**later, "look": {"program": 18, "mode": "steady"}})
+        await sched.tick()
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"] and ctl.state[MACS[0]]["program"] == 18)
+        # what an older version saved ("<time> on") is taken as applied: nothing switches
+        store.state["applied"]["roofline"] = "2026-12-10T17:00:00-05:00 on"
+        await client.post("/api/zones/roofline/power", json={"on": False})
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[0]]["power"])
+        n = len(hub.frames)
+        await sched.tick()
+        await asyncio.sleep(0.4)
+        assert store.state["applied"]["roofline"].startswith("on ") and not [f for f in hub.frames[n:] if f[1][0] != 0xA6]
+        assert (await client.post("/api/zones/roofline/resume")).status == 200
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"])
+
         # one schedule per string; a look a schedule uses can't be deleted
         r = await client.put("/api/schedules/all", json={**plan, "look": None})
         assert r.status == 409 and "already" in (await r.json())["error"]

@@ -49,10 +49,11 @@ grouped into zones (for example "Roofline" and "Peak"; "all" is every string).
   get_lights, which reads unconfirmed strings again. Only if it then still reads the old state, send the change
   again to that string's zone, once. If it still hasn't
   taken it, tell the owner which string, rather than retrying further.
-- Schedules (get_schedules, set_schedule) switch a zone on and off each evening and choose its look. Saving a
-  schedule applies it straight away: the zone switches to what the schedule says for now (on with its look, or
-  off). After that it acts only at its on and off times, so a change by hand holds until the next one, and
-  resume_schedule goes back to the schedule.
+- Schedules (get_schedules, set_schedule) switch a zone on and off each evening and choose its look. A schedule
+  acts at its on and off times, so a change by hand holds until the next one; resume_schedule goes back to it.
+  Saving a schedule changes the lights now only if it changes what the zone should be doing at this moment: a new
+  schedule or one switched back on, a new look while it's meant to be on, or an on or off time moved past now.
+  Other edits (a later off time, tomorrow's look) leave the lights as they are.
 """
 
 ZONE = {"type": "string", "description": "A zone name or id from get_lights. Default: all (every string)."}
@@ -177,9 +178,10 @@ async def save_look(a, args):
 
 @tool("set_schedule", "Change a schedule",
       "Create or change a zone's evening schedule. Give only what changes; a zone without a schedule needs on and "
-      "off. A string follows one schedule, so zones that share strings can't both have one on. Saving applies it "
-      "straight away: the zone switches to what the schedule says for now (on with its look, or off), which "
-      "replaces what it's showing. Tell the owner if that will switch their lights off.",
+      "off. A string follows one schedule, so zones that share strings can't both have one on. It changes the "
+      "lights now only if the edit changes what the zone should be doing at this moment (a new schedule or one "
+      "switched back on, a new look while it's meant to be on, an on or off time moved past now): then the zone "
+      "switches to that, on with its look or off. Tell the owner if that will switch their lights off.",
       {"zone": ZONE,
        "on": {"type": "string", "description": "When it comes on: \"sunset\", \"sunset-15\" or \"sunset+30\" "
                                                "(minutes), or a time like \"17:30\""},

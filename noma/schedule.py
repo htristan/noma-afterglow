@@ -11,14 +11,18 @@ A schedule (config.json "schedules", one per zone):
      "holidays": true}             (holiday looks win over everything else)
 
 The scheduler acts at each on and off time and then leaves the lights alone, so switching them by hand holds
-until the next change. "Back to the schedule" applies the latest change again. On a restart it applies the
-latest change if it hasn't yet (it remembers what it applied in state.json).
+until the next change. "Back to the schedule" applies the latest change again. It remembers what the latest change
+it applied did (off, or on with a look and brightness; in state.json), and applies the latest change again only
+when that differs: after a restart if it missed one, for a new schedule or one switched back on, or when an edit
+changes what the zone should be doing now (a new look tonight, an on time that has just passed). Other edits, like
+a later off time, leave changes made by hand alone.
 
 Hub-timer backup: the hub has a daily on/off timer per string, in Shanghai time. The scheduler keeps it set to
 each scheduled string's next on and off, so if this service is down the lights still switch at about the
 right times (with whatever look they last had). Strings without a schedule get their timer switched off.
 """
 import asyncio
+import json
 import logging
 import os
 import re
@@ -291,8 +295,12 @@ class Scheduler:
             look = p and {"palette": p["colours"], "mode": look.get("mode") or p["mode"], "speed": p["speed"]}
         await self.ctl.apply(macs, power=True, look=look, brightness=s.get("brightness"))
 
-    def _key(self, ev):
-        return f"{ev['at'].isoformat()} {'on' if ev['on'] else 'off'}"
+    @staticmethod
+    def _key(s, ev):
+        """What a change does: "off", or "on" with its look and brightness."""
+        if not ev["on"]:
+            return "off"
+        return "on " + json.dumps({"look": ev.get("look"), "brightness": s.get("brightness")}, sort_keys=True)
 
     async def tick(self, now=None):
         now = now or self.now()
@@ -301,7 +309,11 @@ class Scheduler:
             if not s.get("enabled") or not self.store.zone(zid):
                 continue
             last, _ = self.plan(s, now)
-            if not last or applied.get(zid) == self._key(last) or not self.link.connected:
+            if last and str(applied.get(zid, "")).startswith("20"):
+                # saved by an older version as "<time> on|off": take it as applied, don't switch anything now
+                applied[zid] = self._key(s, last)
+                self.store.save_state()
+            if not last or applied.get(zid) == self._key(s, last) or not self.link.connected:
                 continue
             try:
                 await self.apply(zid, s, last)
@@ -311,8 +323,8 @@ class Scheduler:
                 self._errors[zid] = str(e)
                 continue
             self._errors.pop(zid, None)
-            log.info("schedule %s: %s", zid, self._key(last))
-            applied[zid] = self._key(last)
+            log.info("schedule %s: %s at %s", zid, self._key(s, last), last["at"].isoformat())
+            applied[zid] = self._key(s, last)
             self.store.save_state()
         if self.store.config.get("hub_timer_backup", True) and time.time() - self._timer_sync_at > TIMER_SYNC_EVERY:
             await self.sync_hub_timers(now)
@@ -326,7 +338,7 @@ class Scheduler:
         if not last:
             raise ZoneError("the schedule has nothing to do yet")
         await self.apply(zid, s, last)
-        self.store.state.setdefault("applied", {})[zid] = self._key(last)
+        self.store.state.setdefault("applied", {})[zid] = self._key(s, last)
         self.store.save_state()
 
     def wake(self):
@@ -444,8 +456,10 @@ class Scheduler:
                 raise ZoneError(f"{names(clash)} already {'has a schedule' if one else 'have schedules'} for some of "
                                 f"these strings. Turn {'that one' if one else 'those'} off first: a string can only "
                                 "follow one schedule.")
+        was = self.store.config.get("schedules", {}).get(zid) or {}
+        if not was.get("enabled"):           # new, or switched back on: act on it straight away
+            self.store.state.setdefault("applied", {}).pop(zid, None)
         self.store.config.setdefault("schedules", {})[zid] = s
-        self.store.state.setdefault("applied", {}).pop(zid, None)   # act on the new plan straight away
         self.store.save_config()
         self.store.save_state()
         self.wake()
