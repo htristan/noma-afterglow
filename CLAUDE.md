@@ -30,8 +30,9 @@ trusted network.
 ## Working on it
 - Tests: `.venv/bin/python tests/test_service.py` (a fake hub; never touches real lights).
 - Local dev against the fake hub: `sh tools/dev.sh`, then http://localhost:18090.
-- Run for real: `docker compose up -d --build` with `HUB_IP` set in `.env` (see `.env.example`); settings live in
-  `data/` (start from `deploy/config.example.json`).
+- Run for real: `docker compose up -d --build` (see `.env.example`); settings live in `data/` (start from
+  `deploy/config.example.json`). No hub address is needed: the first hub that answers the broadcast is pinned by its
+  MAC (`hub_mac` in `config.json`). `HUB_IP` and `HUB_MAC` are optional, stricter settings.
 - The hub has to connect back to the service on TCP 8080, so it must run on a machine on the same LAN (Docker with
   host networking).
 

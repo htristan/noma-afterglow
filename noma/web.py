@@ -281,6 +281,14 @@ def make_app(controller, catalogue, web_dir, scheduler=None):
         await c.refresh()
         return ok()
 
+    @routes.post("/api/hub/forget")
+    async def forget_hub(request):
+        try:
+            c.link.forget_hub()
+        except ValueError as e:
+            raise ZoneError(str(e))
+        return ok()
+
     @routes.post("/api/hub/pause")
     async def pause(request):
         c.link.set_paused(bool((await body(request))["paused"]))

@@ -13,7 +13,8 @@ services:
     volumes:
       - ./data:/data
     environment:
-      HUB_IP: ${HUB_IP:?set HUB_IP (the hub's address) in .env}
+      HUB_IP: ${HUB_IP:-}     # optional: the hub is found on its own; set this to accept only that address
+      HUB_MAC: ${HUB_MAC:-}   # optional: with more than one hub, the one to use
       WEB_PORT: "8090"
       TZ: ${TZ:-America/Toronto}   # your time zone: schedules and sunset times use it
       ANNOUNCE_IP: ${ANNOUNCE_IP:-}   # only needed on a host with more than one LAN address

@@ -18,6 +18,7 @@ from fakehub import MACS, FakeHub  # noqa: E402
 from noma import controller as C  # noqa: E402
 from noma import protocol as P  # noqa: E402
 from noma.controller import Controller  # noqa: E402
+from noma import link as L  # noqa: E402
 from noma.link import HubLink  # noqa: E402
 from noma import schedule as SC  # noqa: E402
 from noma.schedule import Scheduler  # noqa: E402
@@ -430,9 +431,61 @@ async def test_service():
         hub.transport.close()
 
 
+async def test_discovery():
+    """No HUB_IP: the hub is found by its hello and pinned by MAC; other hubs and non-hubs are refused."""
+    L.HELLO_TIMEOUT = 0.5
+    udp, port = 26987, 29080
+    hub = FakeHub(udp, port)                                     # says hello as b4:e6:2d:00:00:01
+    await hub.start()
+    pinned = []
+    link = HubLink(None, listen_port=port, announce_to=("127.0.0.1", udp), announce_ip="127.0.0.1", send_gap=0.02,
+                   hub_mac="b4:e6:2d:00:00:09", on_pin=pinned.append)
+    run = asyncio.create_task(link.run())
+    try:
+        # pinned to another hub: this one is refused, and shown
+        await wait_for(lambda: link.others)
+        assert not link.connected and pinned == []
+        assert link.status()["other_hubs"] == [{"mac": "b4:e6:2d:00:00:01", "addr": "127.0.0.1"}]
+
+        # something that doesn't say hello like a hub is hung up on
+        r, w = await asyncio.open_connection("127.0.0.1", port)
+        w.write(b"GET / HTTP/1.0\r\n\r\n")
+        assert await asyncio.wait_for(r.read(), 3) == b""
+        w.close()
+        assert not link.connected
+
+        # forgotten: the next hub to connect is pinned and used
+        link.forget_hub()
+        await wait_for(lambda: link.connected, 8)
+        assert pinned == [None, "b4:e6:2d:00:00:01"] and link.hub_mac == "b4:e6:2d:00:00:01"
+        st = link.status()
+        assert st["hub_addr"] == "127.0.0.1" and st["other_hubs"] == [] and not st["hub_mac_fixed"]
+        await wait_for(lambda: link.version == "V22.05.03")
+    finally:
+        run.cancel()
+        hub.drop()
+        hub.transport.close()
+
+    # a hub set with HUB_MAC can't be forgotten from the page
+    fixed = HubLink(None, hub_mac="B4E62D000001", hub_mac_fixed=True)
+    assert fixed.hub_mac == "b4:e6:2d:00:00:01" and fixed.status()["hub_mac_fixed"]
+    try:
+        fixed.forget_hub()
+        raise AssertionError("forgot a fixed hub")
+    except ValueError:
+        pass
+    assert L.norm_mac("nope") is None and L.norm_mac("b4-e6-2d-00-00-01") == "b4:e6:2d:00:00:01"
+
+    # the pinned hub is kept with the settings
+    data = tempfile.mkdtemp()
+    Store(data).set_hub_mac("b4:e6:2d:00:00:01")
+    assert Store(data).config["hub_mac"] == "b4:e6:2d:00:00:01"
+
+
 if __name__ == "__main__":
     test_frames()
     test_parser_on_captures()
     test_schedule_plan()
     asyncio.run(test_service())
+    asyncio.run(test_discovery())
     print("all tests passed")

@@ -19,6 +19,7 @@ DEFAULT_CONFIG = {
     "holidays": None,   # [{"id", "name", "from", "to", "look"}]; None until first used, then the defaults
     "location": None,   # {"lat", "lon", "name"}; None: the time zone's main city
     "hub_timer_backup": True,   # keep the hub's own timer in step with the schedules
+    "hub_mac": None,    # the hub this service uses: the first one that connects, until forgotten
 }
 
 
@@ -47,6 +48,10 @@ class Store:
 
     def save_state(self):
         self._save("state.json", self.state)
+
+    def set_hub_mac(self, mac):
+        self.config["hub_mac"] = mac
+        self.save_config()
 
     # ---------- strings and zones ----------
 
