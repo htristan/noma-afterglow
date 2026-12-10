@@ -43,17 +43,31 @@ phone-friendly web app you can add to your home screen.
 
 1. Find your hub's address in your router's device list (it's an Espressif / ESP32 device), and give it a fixed
    lease so it doesn't change.
-2. Get the code and set the address:
+2. On the computer that will run it, make a folder and get the two setup files:
    ```sh
-   git clone https://github.com/htristan/noma-afterglow.git
-   cd noma-afterglow
-   cp .env.example .env      # then edit HUB_IP and TZ
+   mkdir afterglow && cd afterglow
+   curl -fsSLO https://raw.githubusercontent.com/htristan/noma-afterglow/main/compose.yaml
+   curl -fsSL -o .env https://raw.githubusercontent.com/htristan/noma-afterglow/main/.env.example
    ```
+   Edit `.env`: set `HUB_IP` to the hub's address and `TZ` to your time zone.
 3. Start it:
    ```sh
-   docker compose up -d --build
+   docker compose up -d
    ```
+   This downloads the ready-made image (`ghcr.io/htristan/noma-afterglow`, for Intel/AMD and ARM such as a
+   Raspberry Pi). Your settings are kept in the `data` folder next to `compose.yaml`.
 4. Open `http://<that computer>:8090` on your phone, and add it to your home screen.
+
+To update to the latest version:
+```sh
+docker compose pull && docker compose up -d
+```
+
+The image uses host networking (the hub has to connect back to it), so run it on Linux: a Raspberry Pi, a home
+server, a NAS. Docker Desktop on a Mac or Windows PC runs containers inside a virtual machine, so the hub usually
+can't reach it there.
+
+To build it yourself instead, clone the repo, copy `.env.example` to `.env`, and run `docker compose up -d --build`.
 
 Your strings show up by themselves as "String 1", "String 2" and so on, in the hub's order. Name them and group
 them into zones in Setup › Strings: **Identify** blinks a string so you can tell which one it is, and while you edit
