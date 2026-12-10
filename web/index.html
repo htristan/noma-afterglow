@@ -20,6 +20,15 @@ html,body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 ui
 main { max-width:520px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 84px); }
 header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
 h1 { font-size:26px; margin:0; font-weight:800; letter-spacing:-.01em; }
+/* The wordmark: a small version of the app icon, then the name in warm gold with a soft glow */
+.brand { display:flex; align-items:center; gap:9px; }
+.brand .mark { width:46px; height:33px; flex:none; overflow:visible; }
+.brand .glim { filter:drop-shadow(0 0 2.4px var(--c)); animation:twinkle 3.2s ease-in-out var(--d) infinite; }
+.brand .word { font-size:27px; font-weight:800; letter-spacing:.005em; line-height:1;
+  background:linear-gradient(180deg, #fff3dc 8%, #ffd48c 52%, #ffab4f 100%); -webkit-background-clip:text; background-clip:text;
+  color:transparent; filter:drop-shadow(0 0 10px rgba(255,176,80,.32)); }
+@keyframes twinkle { 0%, 100% { opacity:1; } 50% { opacity:.55; } }
+@media (prefers-reduced-motion: reduce) { .brand .glim { animation:none; } }
 h2 { font-size:13px; margin:18px 4px 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
 .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--muted); margin-right:6px; vertical-align:1px; }
 .dot.ok { background:var(--good); } .dot.bad { background:var(--bad); }
@@ -142,7 +151,7 @@ dt { color:var(--muted); } dd { margin:0; word-break:break-all; }
 <body>
 <main>
   <header>
-    <h1>Afterglow</h1>
+    <h1 class="brand"><svg class="mark" viewBox="0 0 44 32" aria-hidden="true"><polyline points="2,23 22,5 42,23" fill="none" stroke="#5b6778" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="6.5" y="17.6" width="2" height="2.4" rx=".6" fill="#5b6778"/><path class="glim" style="--c:#ff3b30;--d:0.00s" fill="#ff3b30" d="M7.5,27.4 C6.2,25.4 4.7,23.8 4.7,22.6 A2.8,2.8 0 0 1 10.3,22.6 C10.3,23.8 8.8,25.4 7.5,27.4Z"/><rect x="12.5" y="12.2" width="2" height="2.4" rx=".6" fill="#5b6778"/><path class="glim" style="--c:#34c759;--d:0.53s" fill="#34c759" d="M13.5,22 C12.2,20 10.7,18.4 10.7,17.2 A2.8,2.8 0 0 1 16.3,17.2 C16.3,18.4 14.8,20 13.5,22Z"/><rect x="18" y="7.3" width="2" height="2.4" rx=".6" fill="#5b6778"/><path class="glim" style="--c:#ffb400;--d:1.06s" fill="#ffb400" d="M19,17.1 C17.7,15.1 16.2,13.5 16.2,12.3 A2.8,2.8 0 0 1 21.8,12.3 C21.8,13.5 20.3,15.1 19,17.1Z"/><rect x="24" y="7.3" width="2" height="2.4" rx=".6" fill="#5b6778"/><path class="glim" style="--c:#4f7bff;--d:1.59s" fill="#4f7bff" d="M25,17.1 C23.7,15.1 22.2,13.5 22.2,12.3 A2.8,2.8 0 0 1 27.8,12.3 C27.8,13.5 26.3,15.1 25,17.1Z"/><rect x="29.5" y="12.2" width="2" height="2.4" rx=".6" fill="#5b6778"/><path class="glim" style="--c:#ff3b30;--d:2.12s" fill="#ff3b30" d="M30.5,22 C29.2,20 27.7,18.4 27.7,17.2 A2.8,2.8 0 0 1 33.3,17.2 C33.3,18.4 31.8,20 30.5,22Z"/><rect x="35.5" y="17.6" width="2" height="2.4" rx=".6" fill="#5b6778"/><path class="glim" style="--c:#34c759;--d:2.65s" fill="#34c759" d="M36.5,27.4 C35.2,25.4 33.7,23.8 33.7,22.6 A2.8,2.8 0 0 1 39.3,22.6 C39.3,23.8 37.8,25.4 36.5,27.4Z"/></svg><span class="word">Afterglow</span></h1>
     <span class="small" id="hubline"><span class="dot"></span>Connecting…</span>
   </header>
   <div class="banner" id="banner" hidden></div>

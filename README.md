@@ -80,6 +80,14 @@ them into zones and draw them in the right places on the page's house picture, e
   sh tools/dev.sh        # the app against the fake hub, at http://localhost:18090
   ```
 
+## Thanks
+
+Afterglow owes a lot to [StringTheory](https://github.com/chadworthman/StringTheory) by Chad Worthman (MIT
+License), which runs light shows for NOMA's Wi-Fi (Tuya) light strings. Its phone app showed the way, and Afterglow
+borrows its ideas: the layout of tabs with a row of bulbs at the top showing what each string is doing, zones of
+strings, sunset schedules and holiday looks, building patterns from a few colours, and the look of the C9 bulbs. If
+you have NOMA's Wi-Fi strings rather than the Advanced hub, StringTheory is the project for you.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
