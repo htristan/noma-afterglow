@@ -26,6 +26,7 @@ class FakeHub:
         self.writer = None
         self.connections = 0
         self.ignore_a6 = set()      # MACs that won't answer state queries
+        self.away = False           # ignore announces (another controller, like the NOMA app, has the hub)
 
     async def start(self):
         loop = asyncio.get_running_loop()
@@ -33,7 +34,7 @@ class FakeHub:
 
         class Proto(asyncio.DatagramProtocol):
             def datagram_received(self, data, addr):
-                if len(data) == 4 and hub.writer is None:
+                if len(data) == 4 and hub.writer is None and not hub.away:
                     asyncio.ensure_future(hub.dial(socket.inet_ntoa(data)))
 
         self.transport, _ = await loop.create_datagram_endpoint(Proto, local_addr=("127.0.0.1", self.udp_port))
@@ -65,7 +66,8 @@ class FakeHub:
             if self.writer is writer:
                 self.writer = None
 
-    def drop(self):
+    def drop(self, away=False):
+        self.away = away
         if self.writer not in (None, True):
             self.writer.close()
         self.writer = None

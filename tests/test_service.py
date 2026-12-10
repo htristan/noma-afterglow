@@ -628,11 +628,12 @@ async def test_service():
         assert line.startswith(b"data: ") and json.loads(line[6:])["strings"][0]["pending"] in (True, False)
         resp.close()
 
-        # the NOMA app grabs the hub: we lose it, announce again and come back
-        hub.drop()
+        # the NOMA app grabs the hub: we lose it, announce again and come back once it lets go
+        hub.drop(away=True)
         await wait_for(lambda: not link.connected, 3)
         r = await client.post("/api/zones/all/power", json={"on": True})
         assert r.status == 409
+        hub.away = False
         await wait_for(lambda: link.connected and hub.connections == 2, 8)
 
         # pause for the NOMA app: we let go and stop announcing
