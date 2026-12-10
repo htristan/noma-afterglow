@@ -7,12 +7,13 @@ import re
 import time
 
 from . import protocol as P
-from .store import ZoneError  # noqa: F401  (raised here, and imported from here by the web API and scheduler)
+from .store import NotFound, ZoneError  # noqa: F401  (also imported from here by the scheduler)
 
 log = logging.getLogger("noma.controller")
 
 READBACK_DELAY = 0.8      # seconds after the last change before reading the strings back
 REFRESH_EVERY = 60        # re-read every string this often, to catch the NOMA app or the hub timer
+NO_ANSWER = "didn't answer"
 IDENTIFY_BLINKS = 5       # Identify: switch the string off and on this many times...
 IDENTIFY_STEP = 1.2       # ...this many seconds apart (the hub manages about one change a second)
 
@@ -24,6 +25,7 @@ class Controller:
         self.catalogue = {p["id"]: p for p in catalogue}
         self.state = {}               # mac -> what the string last reported
         self.expect = {}              # mac -> fields we sent and haven't seen confirmed yet
+        self.unconfirmed = {}         # mac -> fields we sent to a string that then didn't answer the read
         self.listeners = set()        # asyncio.Queue per open page
         self._pending = {}
         self._running = set()
@@ -58,8 +60,9 @@ class Controller:
             if st:
                 self._update(mac, st)
             else:
-                self.expect.pop(mac, None)
-                self.state.setdefault(mac, {})["warning"] = "didn't answer"
+                # not "pending" any more, but keep what we sent, to check it against the next read
+                self.unconfirmed.setdefault(mac, {}).update(self.expect.pop(mac, {}))
+                self.state.setdefault(mac, {})["warning"] = NO_ANSWER
         self.notify()
 
     async def refresh_loop(self):
@@ -72,7 +75,7 @@ class Controller:
                     pass
 
     def _update(self, mac, st):
-        exp = self.expect.pop(mac, {})
+        exp = {**self.unconfirmed.pop(mac, {}), **self.expect.pop(mac, {})}
         if (st.get("program") or 0) < P.FIRST_DIY:
             self.diy.pop(mac, None)
         wrong = [k for k, v in exp.items() if st.get(k) != v]
@@ -86,7 +89,7 @@ class Controller:
     def _targets(self, zid):
         zone = self.store.zone(zid)
         if not zone:
-            raise ZoneError(f"no zone {zid!r}")
+            raise NotFound(f"no zone {zid!r}")
         if not self.link.connected:
             raise ZoneError("the hub isn't connected")
         online = dict(self.link.strings)
@@ -146,7 +149,7 @@ class Controller:
             return [P.palette(colours), P.style(mode), P.speed(speed)], {"mode": P.MODE_NAMES[mode]}, colours
         program = int(look["program"])
         if program not in self.catalogue:
-            raise ZoneError(f"unknown program {program}")
+            raise NotFound(f"unknown program {program}")
         if self.catalogue[program]["kind"] == "show":
             if look.get("speed"):         # the speed slider changes shows too (seen on the lights)
                 return [P.show(program), P.speed(speed)], {"program": program, "speed": speed}, None
@@ -214,7 +217,7 @@ class Controller:
         (schedules: the schedule says the zone is on)."""
         saved = self.store.saved_look(lid)
         if not saved:
-            raise ZoneError(f"no saved look {lid!r}")
+            raise NotFound(f"no saved look {lid!r}")
         macs = [m for m in self._targets(zid) if m in saved["strings"]]
         if not macs:
             raise ZoneError("that look has nothing saved for these strings")
@@ -290,7 +293,7 @@ class Controller:
     async def play_pattern(self, pid, zid="all"):
         p = self.store.pattern(pid)
         if not p:
-            raise ZoneError(f"no pattern {pid!r}")
+            raise NotFound(f"no pattern {pid!r}")
         await self.pattern(zid, p["colours"], p["mode"], p["speed"])
 
     # ---------- identify ----------

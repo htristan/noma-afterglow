@@ -9,6 +9,7 @@ Settings come from the environment:
   ANNOUNCE_IP   the address to announce (default: the one that routes to the hub, or the default route)
   SEND_GAP      seconds between frames to the hub (default 0.15)
   DATA_DIR      settings and state (default ./data)
+  MCP_TOKEN     if set, the MCP endpoint (/mcp) wants "Authorization: Bearer <token>"
   LOG_LEVEL     default INFO
 """
 import asyncio
@@ -47,12 +48,12 @@ async def main():
     catalogue = json.loads((ROOT / "docs" / "programs.json").read_text())
     controller = Controller(link, store, catalogue)
     scheduler = Scheduler(controller, store, link)
-    app = make_app(controller, catalogue, ROOT / "web", scheduler)
+    app = make_app(controller, catalogue, ROOT / "web", scheduler, mcp_token=os.environ.get("MCP_TOKEN"))
     runner = web.AppRunner(app)
     await runner.setup()
     web_port = int(env("WEB_PORT", 8090))
     await web.TCPSite(runner, "0.0.0.0", web_port).start()
-    logging.getLogger("noma").info("page on http://0.0.0.0:%d", web_port)
+    logging.getLogger("noma").info("page on http://0.0.0.0:%d, MCP endpoint at /mcp", web_port)
     await asyncio.gather(link.run(), controller.refresh_loop(), scheduler.run())
 
 
