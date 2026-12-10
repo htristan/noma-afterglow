@@ -1,0 +1,488 @@
+[
+ {
+  "id": 1,
+  "name": "Christmas Light Show",
+  "menu": "Light Shows; also Holidays → Christmas",
+  "kind": "show",
+  "preview": null
+ },
+ {
+  "id": 2,
+  "name": "Rainbow Wave",
+  "menu": "Light Shows",
+  "kind": "show",
+  "preview": null
+ },
+ {
+  "id": 3,
+  "name": "Frozen Fire",
+  "menu": "Light Shows",
+  "kind": "show",
+  "preview": null
+ },
+ {
+  "id": 4,
+  "name": "Multichange",
+  "menu": "Light Shows",
+  "kind": "show",
+  "preview": null
+ },
+ {
+  "id": 5,
+  "name": "Colour Frenzy",
+  "menu": "Light Shows",
+  "kind": "show",
+  "preview": null
+ },
+ {
+  "id": 6,
+  "name": "Cool White",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ffffff"
+  ]
+ },
+ {
+  "id": 7,
+  "name": "Warm White 2",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff6428"
+  ]
+ },
+ {
+  "id": 8,
+  "name": "Pure White",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff6e32"
+  ]
+ },
+ {
+  "id": 9,
+  "name": "Soft White",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff6327"
+  ]
+ },
+ {
+  "id": 10,
+  "name": "Warm White",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff571b"
+  ]
+ },
+ {
+  "id": 11,
+  "name": "Incandescent White",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff460a"
+  ]
+ },
+ {
+  "id": 12,
+  "name": "Gold",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff2d00"
+  ]
+ },
+ {
+  "id": 13,
+  "name": "Red",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff0000"
+  ]
+ },
+ {
+  "id": 14,
+  "name": "Orange",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff2300"
+  ]
+ },
+ {
+  "id": 15,
+  "name": "Golden Yellow",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff5000"
+  ]
+ },
+ {
+  "id": 16,
+  "name": "Acid Yellow",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ffa000"
+  ]
+ },
+ {
+  "id": 17,
+  "name": "Chartreuse",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "c8ff00"
+  ]
+ },
+ {
+  "id": 18,
+  "name": "Green",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "00ff00"
+  ]
+ },
+ {
+  "id": 19,
+  "name": "Mint",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "00ff46"
+  ]
+ },
+ {
+  "id": 20,
+  "name": "Turquoise",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "00ffff"
+  ]
+ },
+ {
+  "id": 21,
+  "name": "Blue",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "0078ff"
+  ]
+ },
+ {
+  "id": 22,
+  "name": "Royal Blue",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "0000ff"
+  ]
+ },
+ {
+  "id": 23,
+  "name": "Lavender",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff00f0"
+  ]
+ },
+ {
+  "id": 24,
+  "name": "Pink",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff0096"
+  ]
+ },
+ {
+  "id": 25,
+  "name": "Fuchsia",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff0a3c"
+  ]
+ },
+ {
+  "id": 26,
+  "name": "Purple",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "9600ff"
+  ]
+ },
+ {
+  "id": 27,
+  "name": "Valentine's Day",
+  "menu": "Holidays",
+  "kind": "theme",
+  "preview": [
+   "ff0096",
+   "ff0096",
+   "ff0096",
+   "ff0096",
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "ff0000"
+  ]
+ },
+ {
+  "id": 28,
+  "name": "St. Patrick's Day",
+  "menu": "Holidays",
+  "kind": "theme",
+  "preview": [
+   "00ff00",
+   "00ff00",
+   "00ff00",
+   "00ff00",
+   "308014",
+   "308014",
+   "308014",
+   "308014"
+  ]
+ },
+ {
+  "id": 29,
+  "name": "Mardi Gras",
+  "menu": "Holidays",
+  "kind": "theme",
+  "preview": [
+   "00ff00",
+   "9600ff",
+   "ff2d00"
+  ]
+ },
+ {
+  "id": 30,
+  "name": "Easter",
+  "menu": "Holidays",
+  "kind": "theme",
+  "preview": [
+   "ff2300",
+   "ff0096",
+   "00ff00",
+   "00ff46"
+  ]
+ },
+ {
+  "id": 31,
+  "name": "Independence Day",
+  "menu": "Holidays",
+  "kind": "theme",
+  "preview": [
+   "ff0000",
+   "ffffff",
+   "0000ff"
+  ]
+ },
+ {
+  "id": 32,
+  "name": "Halloween",
+  "menu": "Holidays",
+  "kind": "theme",
+  "preview": [
+   "ff2300",
+   "9600ff",
+   "ff2300",
+   "00ff00",
+   "ff2300",
+   "ffff00"
+  ]
+ },
+ {
+  "id": 33,
+  "name": "Thanksgiving",
+  "menu": "Holidays",
+  "kind": "theme",
+  "preview": [
+   "ff6428",
+   "ff6428",
+   "ff6428",
+   "ff6428",
+   "ff2300",
+   "ff2300",
+   "ff2300",
+   "ff2300"
+  ]
+ },
+ {
+  "id": 34,
+  "name": "Red & White",
+  "menu": "Christmas Classics; also Holidays → Canada Day",
+  "kind": "theme",
+  "preview": [
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "ffffff",
+   "ffffff",
+   "ffffff",
+   "ffffff"
+  ]
+ },
+ {
+  "id": 35,
+  "name": "Red & Green",
+  "menu": "Christmas Classics",
+  "kind": "theme",
+  "preview": [
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "00ff00",
+   "00ff00",
+   "00ff00",
+   "00ff00"
+  ]
+ },
+ {
+  "id": 36,
+  "name": "White & Blue",
+  "menu": "Christmas Classics",
+  "kind": "theme",
+  "preview": [
+   "ffffff",
+   "ffffff",
+   "ffffff",
+   "ffffff",
+   "0000ff",
+   "0000ff",
+   "0000ff",
+   "0000ff"
+  ]
+ },
+ {
+  "id": 37,
+  "name": "Red, White & Chartreuse",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff0000",
+   "ffffff",
+   "c8ff00"
+  ]
+ },
+ {
+  "id": 38,
+  "name": "Pink & Purple",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff0096",
+   "ff0096",
+   "ff0096",
+   "ff0096",
+   "9600ff",
+   "9600ff",
+   "9600ff",
+   "9600ff"
+  ]
+ },
+ {
+  "id": 39,
+  "name": "Pink & Green",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff0096",
+   "ff0096",
+   "ff0096",
+   "ff0096",
+   "00ff00",
+   "00ff00",
+   "00ff00",
+   "00ff00"
+  ]
+ },
+ {
+  "id": 40,
+  "name": "Red & Turquoise",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "00ffff",
+   "00ffff",
+   "00ffff",
+   "00ffff"
+  ]
+ },
+ {
+  "id": 41,
+  "name": "Red, Turquoise & Chartreuse",
+  "menu": "Colours",
+  "kind": "theme",
+  "preview": [
+   "ff0000",
+   "00ffff",
+   "c8ff00"
+  ]
+ },
+ {
+  "id": 42,
+  "name": "Red & Blue",
+  "menu": "Christmas Classics",
+  "kind": "theme",
+  "preview": [
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "ff0000",
+   "0000ff",
+   "0000ff",
+   "0000ff",
+   "0000ff"
+  ]
+ },
+ {
+  "id": 43,
+  "name": "Multi Colour",
+  "menu": "Christmas Classics",
+  "kind": "theme",
+  "preview": [
+   "ffffff",
+   "ff0000",
+   "ff2300",
+   "ff5000",
+   "ffa000",
+   "c8ff00",
+   "00ff00",
+   "00ffff",
+   "0078ff",
+   "ff00f0",
+   "ff0096",
+   "9600ff"
+  ]
+ },
+ {
+  "id": 44,
+  "name": "Classic Multi Colour",
+  "menu": "Christmas Classics",
+  "kind": "theme",
+  "preview": [
+   "ff0000",
+   "00ff00",
+   "0000ff",
+   "ffff00"
+  ]
+ }
+]

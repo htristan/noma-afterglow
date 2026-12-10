@@ -1,0 +1,85 @@
+# Afterglow
+
+Unofficial local control for NOMA Advanced Christmas lights. Afterglow talks to the NOMA Advanced hub directly on
+your own network: no cloud, no account, and it keeps working whatever happens to the vendor's servers.
+
+> Afterglow is an independent project. It is not affiliated with, endorsed by or supported by NOMA or Canadian
+> Tire. NOMA is a trademark of its owner, used here only to say which lights this works with.
+
+## What it does
+
+A small service you run on a computer at home (a Raspberry Pi, a home server, anything with Docker), with a
+phone-friendly web app you can add to your home screen.
+
+- **Every look the lights can do:** all 44 themes and light shows, including a few that the official app hides;
+  glimmer, chasing and steady styles; speed and brightness
+- **Zones:** group strings (for example "Roofline" and "Peak") and control them together or apart
+- **Custom patterns:** paint all 24 bulbs of a string, one colour each, and save them
+- **Saved looks and favourites**
+- **Schedules:** on at sunset or a set time, off at a time, a different look per day, holiday looks by date
+- **The hub's own timer as a backup**, so the lights still switch on and off if the service is down
+- **True state:** it reads each string back, so the page shows what the lights are actually doing
+
+## What you need
+
+- NOMA Advanced lights with the **NOMA Advanced hub** (the ESP32 hub that the strings pair to over Bluetooth),
+  already set up with the official app
+- A computer on the same network that stays on, with Docker. The hub connects back to that computer, so it has to be
+  on your LAN, not in the cloud.
+- Python 3, only if you want the command-line tools or to run the tests
+
+## Setup
+
+1. Find your hub's address in your router's device list (it's an Espressif / ESP32 device), and give it a fixed
+   lease so it doesn't change.
+2. Get the code and set the address:
+   ```sh
+   git clone https://github.com/htristan/noma-afterglow.git
+   cd noma-afterglow
+   cp .env.example .env      # then edit HUB_IP and TZ
+   ```
+3. Start it:
+   ```sh
+   docker compose up -d --build
+   ```
+4. Open `http://<that computer>:8090` on your phone, and add it to your home screen.
+
+Your strings show up by themselves as "String 1", "String 2" and so on, in the hub's order. To name them, group
+them into zones and draw them in the right places on the page's house picture, edit `data/config.json` (see
+`deploy/config.example.json`) and restart with `docker compose restart`.
+
+## Good to know
+
+- **The official app and Afterglow take turns.** The hub serves whichever controller announced itself last. Use the
+  official app to pair new strings: turn on "Pause for the NOMA app" in Afterglow's Setup tab first, and turn it off
+  again after.
+- **The hub is slow.** A custom pattern takes a few seconds to show, and themes manage about one change a second, so
+  there are no fast animations across strings.
+- **"Chasing" doesn't chase.** It fades scattered bulbs in and out. That's the lights' own firmware.
+
+## Security
+
+- **There's no login.** Anyone who can reach the page can control your lights. Keep it on your home network, or
+  reach it from outside through a VPN such as Tailscale. Don't expose it to the internet as it is.
+- **The hub has no authentication either.** Anything on your network can talk to it, with or without Afterglow.
+- Some hub commands can break the hub: `updateHUB`, `reset`, `delete`, `setWi` and `setEth`. Afterglow never sends
+  them, and the command-line tool doesn't either. If you experiment with the protocol, leave them alone.
+
+## For developers
+
+- `docs/PROTOCOL.md`: the hub protocol (discovery, commands, the light-frame format, state readback, timers, every
+  program id)
+- `noma/`: the service (protocol, hub connection, controller, scheduler, web API); `web/index.html`: the app
+- `tools/noma.py`: a command-line controller for testing (`python3 tools/noma.py status`, `state`, `color red`,
+  `show rainbow`, `-s 1,2` to target strings). Stop the service first: only one controller can hold the hub.
+- `tools/relay.py`: sits between the official app and the hub and logs what they say, for working out new commands
+- Tests run against a fake hub and never touch real lights:
+  ```sh
+  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+  .venv/bin/python tests/test_service.py
+  sh tools/dev.sh        # the app against the fake hub, at http://localhost:18090
+  ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

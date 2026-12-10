@@ -1,0 +1,15 @@
+# The hub has to reach this container: it dials back to the address we broadcast, on TCP 8080.
+# Host networking is required for that (and for the UDP broadcast to reach the LAN).
+services:
+  noma-lights:
+    build: .
+    container_name: noma-lights
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    environment:
+      HUB_IP: ${HUB_IP:?set HUB_IP (the hub's address) in .env}
+      WEB_PORT: "8090"
+      TZ: ${TZ:-America/Toronto}   # your time zone: schedules and sunset times use it
+      ANNOUNCE_IP: ${ANNOUNCE_IP:-}   # only needed on a host with more than one LAN address

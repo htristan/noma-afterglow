@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Afterglow">
+<meta name="theme-color" content="#1c222c">
+<title>Afterglow</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="/static/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root { --bg:#1c222c; --card:#262e3a; --card2:#2f3846; --line:#38424f; --text:#eef1f5; --muted:#b2bcc8;
+  --accent:#ffbe55; --accent-text:#1c222c; --bad:#ff7a6b; --good:#5fd38d; --r:18px; --r-sm:12px; color-scheme:dark; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+main { max-width:520px; margin:0 auto; padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 84px); }
+header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+h1 { font-size:26px; margin:0; font-weight:800; letter-spacing:-.01em; }
+h2 { font-size:13px; margin:18px 4px 8px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--muted); margin-right:6px; vertical-align:1px; }
+.dot.ok { background:var(--good); } .dot.bad { background:var(--bad); }
+.small { font-size:13px; color:var(--muted); }
+.banner { background:#3a2a12; color:#ffd89a; border-radius:var(--r); padding:10px 12px; margin-bottom:10px; font-size:14px; }
+/* The live house: stays at the top while you scroll, so you see each change land */
+.house { position:sticky; top:0; z-index:5; margin:0 -14px; padding:calc(env(safe-area-inset-top) + 4px) 14px 4px;
+  background:linear-gradient(var(--bg) 88%, #1c222c00); }
+.house svg { display:block; width:100%; height:auto; overflow:visible; }
+.house .wirel { fill:none; stroke:var(--line); stroke-width:.8; stroke-linecap:round; stroke-linejoin:round; }
+.house .sock { fill:#4a5566; }
+.nowline { display:flex; justify-content:space-between; gap:12px; font-size:13px; color:var(--muted); margin:0 2px; }
+.nowline b { color:var(--text); font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chips { display:flex; gap:8px; margin:12px 0 4px; overflow-x:auto; scrollbar-width:none; }
+.chip { flex:none; border:1px solid var(--line); background:transparent; color:var(--muted); border-radius:999px; padding:7px 14px; font:inherit; font-size:14px; }
+.chip { font-weight:600; }
+.chip.on { background:var(--text); color:var(--bg); border-color:var(--text); font-weight:700; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:16px; margin-top:10px; }
+.row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.big { font-size:18px; font-weight:600; }
+.switch { position:relative; width:52px; height:32px; flex:none; }
+.switch input { opacity:0; width:0; height:0; }
+.switch span { position:absolute; inset:0; background:var(--card2); border-radius:999px; transition:.2s; border:1px solid var(--line); }
+.switch span:before { content:""; position:absolute; width:26px; height:26px; left:2px; top:2px; background:#fff; border-radius:50%; transition:.2s; }
+.switch input:checked + span { background:var(--accent); border-color:var(--accent); }
+.switch input:checked + span:before { transform:translateX(20px); }
+input[type=range] { width:100%; accent-color:var(--accent); height:28px; }
+.slider { display:flex; align-items:center; gap:10px; margin-top:10px; }
+.slider label { width:74px; flex:none; color:var(--muted); font-size:14px; }
+.slider output { width:40px; text-align:right; font-variant-numeric:tabular-nums; color:var(--muted); font-size:14px; }
+.seg { display:flex; background:var(--card2); border-radius:10px; padding:3px; margin-top:12px; }
+.seg button { flex:1; border:0; background:transparent; color:var(--muted); font:inherit; font-size:14px; padding:7px 0; border-radius:8px; }
+.seg button.on { background:var(--card); color:var(--text); font-weight:600; box-shadow:0 1px 2px #0006; }
+.strings .s { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:14px; }
+.strings .s:first-child { border-top:0; }
+.warn { color:var(--bad); }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.look { background:var(--card); border:1px solid var(--line); border-radius:var(--r-sm); padding:12px 12px 10px; text-align:left;
+  color:var(--text); font:inherit; display:grid; gap:6px; cursor:pointer; }
+.look.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset, 0 0 22px -8px var(--accent); }
+.look { position:relative; }
+.look .name { font-size:15px; font-weight:700; display:flex; justify-content:space-between; align-items:flex-start; gap:4px; }
+.look .sub { font-size:12.5px; color:var(--muted); margin-top:-2px; }
+.look.on .sub.playing, .look .playing { color:var(--accent); font-weight:650; }
+.fav, .del { border:0; background:none; color:var(--muted); font-size:19px; line-height:1; padding:2px 2px 6px 8px; margin:-4px -4px 0 0; cursor:pointer; }
+.fav[aria-pressed="true"] { color:var(--accent); }
+.empty { color:var(--muted); font-size:14px; grid-column:1/-1; margin:4px; }
+.schedline { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; padding-top:12px;
+  border-top:1px solid var(--line); font-size:14px; color:var(--muted); }
+.schedline b { color:var(--text); font-weight:650; }
+.linkbtn { border:0; background:none; color:var(--accent); font:inherit; font-size:14px; font-weight:650; padding:4px 0; white-space:nowrap; cursor:pointer; }
+.form { display:grid; gap:12px; }
+.form .f { display:grid; gap:6px; }
+.form .f > span:first-child { color:var(--muted); font-size:13px; font-weight:600; }
+.form .f.inline { grid-template-columns:96px 1fr; align-items:center; gap:10px; }
+#s-look { flex:2 1 0; }
+.form .pair { display:flex; gap:8px; min-width:0; }
+.form .pair > * { flex:1 1 0; min-width:0; }
+select, input[type=text], input[type=time], input[type=number] { width:100%; min-width:0; background:var(--bg); color:var(--text);
+  border:1px solid var(--line); border-radius:10px; padding:8px 10px; font:inherit; font-size:15px; min-height:42px; }
+details summary { cursor:pointer; color:var(--muted); font-size:14px; padding:4px 0; }
+details .f { margin-top:8px; }
+.tonight { font-size:14px; color:var(--muted); background:var(--bg); border-radius:10px; padding:10px 12px; }
+.tonight b { color:var(--text); font-weight:650; }
+.btn.primary { background:var(--accent); color:var(--accent-text); border-color:var(--accent); font-weight:700; }
+.btn:disabled { opacity:.5; }
+.hrow { display:grid; grid-template-columns:1fr auto; gap:8px; padding:10px 0; border-top:1px solid var(--line); }
+.hrow:first-child { border-top:0; padding-top:0; }
+.hrow .pair { display:flex; gap:8px; } .hrow .pair > * { flex:1 1 0; min-width:0; }
+.hrow .cols { display:grid; gap:8px; min-width:0; }
+.hint { font-size:13px; color:var(--muted); margin:8px 2px 0; }
+/* A string of C9 bulbs (after String Theory): a wire, a socket per bulb, and a body that glows in its own colour.
+   Glows are drawn under every body, so a neighbour's glow never tints a bulb. */
+.wire { display:flex; align-items:flex-start; position:relative; height:20px; isolation:isolate; }
+.wire::before { content:""; position:absolute; left:0; right:0; top:3px; height:2px; background:var(--line); border-radius:1px; }
+.bulb { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; position:relative; }
+.bulb i { width:4px; height:5px; background:#4a5566; border-radius:1px; margin-top:2px; }
+.bulb b { position:relative; width:min(72%, 9px); aspect-ratio:.62; border-radius:50% 50% 50% 50% / 38% 38% 62% 62%;
+  background:var(--c); box-shadow:0 0 6px var(--c); }
+.bulb b::after { content:""; position:absolute; inset:0; border-radius:inherit; background:inherit; z-index:2; }
+.btn { border:1px solid var(--line); background:var(--card2); color:var(--text); border-radius:10px; padding:9px 14px; font:inherit; font-size:14px; }
+nav { position:fixed; left:0; right:0; bottom:0; background:rgba(18,22,29,.94); backdrop-filter:blur(10px); border-top:1px solid var(--line);
+  display:flex; justify-content:center; padding:6px 0 calc(env(safe-area-inset-bottom) + 6px); }
+nav button { flex:0 1 130px; background:none; border:0; color:var(--muted); font:inherit; font-size:12px; display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 0; }
+nav button svg { width:24px; height:24px; }
+nav button.on { color:var(--accent); }
+.spin { display:inline-block; width:12px; height:12px; border:2px solid var(--muted); border-top-color:transparent; border-radius:50%; animation:spin .8s linear infinite; vertical-align:-1px; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 80px); transform:translateX(-50%); background:#3b1f1c; color:#ffc2b8;
+  padding:10px 14px; border-radius:12px; font-size:14px; max-width:90%; opacity:0; transition:opacity .2s; pointer-events:none; }
+.toast.show { opacity:1; }
+.toast.good { background:#1d3326; color:#b9f0cc; }
+/* The pattern editor: 24 big bulbs, bulb 1 on the right as on the house */
+.editor { position:relative; display:flex; flex-direction:row-reverse; height:62px; margin:14px -6px 0; touch-action:none; user-select:none; -webkit-user-select:none; cursor:crosshair; }
+.editor::before { content:""; position:absolute; left:6px; right:6px; top:5px; height:2px; background:var(--line); border-radius:1px; }
+.eb { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; position:relative; padding-top:3px; }
+.eb i { width:6px; height:7px; background:#4a5566; border-radius:1.5px; position:relative; }
+.eb b { width:min(78%, 15px); aspect-ratio:.62; border-radius:50% 50% 50% 50% / 38% 38% 62% 62%; background:var(--c); box-shadow:0 0 9px var(--c); margin-top:1px; }
+.eb.dark b { background:#303846; box-shadow:none; }
+.eb small { position:absolute; top:40px; font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.swatches { display:flex; flex-wrap:wrap; gap:9px; margin-top:12px; }
+.sw { width:34px; height:34px; border-radius:50%; border:2px solid #0004; background:var(--c); padding:0; position:relative; cursor:pointer; flex:none; }
+.sw.on { outline:2px solid var(--text); outline-offset:2px; }
+.sw.dark { background:repeating-linear-gradient(45deg, #303846 0 4px, #222832 4px 8px); }
+.sw.pick { background:conic-gradient(#f44, #fd4, #4f6, #4ef, #46f, #e4f, #f44); overflow:hidden; }
+.sw.pick input { position:absolute; inset:0; width:100%; height:100%; opacity:0; border:0; padding:0; cursor:pointer; }
+.sw.small { width:26px; height:26px; }
+.tools { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.tools .btn { padding:7px 12px; }
+.tools .btn.on { border-color:var(--accent); color:var(--accent); }
+.panel { background:var(--bg); border-radius:10px; padding:10px 12px; margin-top:10px; display:grid; gap:10px; font-size:14px; }
+.panel .seg { margin-top:0; }
+.stripecols { display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-height:30px; }
+.look .edit { border:0; background:none; color:var(--muted); font-size:15px; padding:2px 2px 6px 8px; margin:-4px -4px 0 0; cursor:pointer; }
+[hidden] { display:none !important; }
+dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:0; font-size:14px; }
+dt { color:var(--muted); } dd { margin:0; word-break:break-all; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Afterglow</h1>
+    <span class="small" id="hubline"><span class="dot"></span>Connecting…</span>
+  </header>
+  <div class="banner" id="banner" hidden></div>
+  <div class="house"><svg id="house" viewBox="0 0 300 124" role="img" aria-label="The strings on the house"></svg>
+    <div class="nowline"><b id="nowname"></b><span id="nowstate"></span></div></div>
+  <div class="chips" id="zones"></div>
+
+  <section id="tab-now">
+    <div class="card">
+      <div class="row">
+        <div><div class="big" id="zname"></div><div class="small" id="zsummary"></div></div>
+        <label class="switch"><input type="checkbox" id="power"><span></span></label>
+      </div>
+      <div class="slider"><label for="bright">Brightness</label><input type="range" id="bright" min="1" max="100" step="1"><output id="brightv"></output></div>
+      <div class="schedline" id="schedline"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><div class="small">Playing</div><div class="big" id="lookname"></div></div>
+        <div style="display:flex;gap:8px"><button class="btn" id="savelook2">Save</button><button class="btn" id="change">Change</button></div>
+      </div>
+      <div class="seg" id="style">
+        <button data-mode="steady">Steady</button><button data-mode="glimmer">Glimmer</button><button data-mode="chasing">Chasing</button>
+      </div>
+      <div class="slider" id="speedrow"><label for="speed">Speed</label><input type="range" id="speed" min="1" max="10" step="1"><output id="speedv"></output></div>
+    </div>
+    <div class="card strings" id="strings"></div>
+  </section>
+
+  <section id="tab-looks" hidden>
+    <div class="chips" id="cats" style="margin-bottom:12px"></div>
+    <div class="grid" id="looks"></div>
+  </section>
+
+  <section id="tab-create" hidden>
+    <div class="card">
+      <div class="row">
+        <div style="min-width:0"><div class="big" id="ed-title"></div><div class="small" id="ed-sub"></div></div>
+        <button class="btn" id="ed-new">New</button>
+      </div>
+      <div class="editor" id="ed-bulbs" aria-label="The pattern's 24 bulbs, bulb 1 on the right"></div>
+      <div class="swatches"><span id="ed-sw" style="display:contents"></span><label class="sw pick" title="Another colour" aria-label="Another colour"><input type="color" id="ed-pick" value="#ff0000"></label></div>
+      <div class="tools" id="ed-tools">
+        <button class="btn" data-tool="fill">Fill</button>
+        <button class="btn" data-tool="stripes">Stripes</button>
+        <button class="btn" data-tool="from">From a look</button>
+        <button class="btn" data-tool="mirror">Mirror</button>
+        <button class="btn" data-tool="shift">Shift</button>
+        <button class="btn" data-tool="undo" id="ed-undo">Undo</button>
+      </div>
+      <div class="panel" id="ed-panel" hidden></div>
+      <div class="seg" id="ed-style">
+        <button data-edmode="steady">Steady</button><button data-edmode="glimmer">Glimmer</button><button data-edmode="chasing">Chasing</button>
+      </div>
+      <div class="slider" id="ed-speedrow"><label for="ed-speed">Speed</label><input type="range" id="ed-speed" min="1" max="10" step="1"><output id="ed-speedv"></output></div>
+      <div class="row" style="margin-top:12px">
+        <div><div>Show it as I edit</div><div class="small" id="ed-livesub"></div></div>
+        <label class="switch"><input type="checkbox" id="ed-live"><span></span></label>
+      </div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="ed-copy" hidden>Save as new</button>
+        <button class="btn" id="ed-play"></button>
+        <button class="btn primary" id="ed-save">Save</button>
+      </div>
+    </div>
+    <h2>Your patterns</h2>
+    <div class="grid" id="ed-list"></div>
+  </section>
+
+  <section id="tab-setup" hidden>
+    <div class="chips" id="secs"></div>
+
+    <div id="sec-schedule" class="sec">
+      <div class="card" id="schedcard"></div>
+      <p class="hint">The schedule switches the lights at each time and then leaves them alone, so switching them by hand holds until the next change.</p>
+    </div>
+
+    <div id="sec-holidays" class="sec" hidden>
+      <div class="card"><div id="hols"></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="h-add">Add a holiday</button><button class="btn primary" id="h-save" disabled>Save holidays</button></div>
+      </div>
+      <p class="hint">Holiday looks play instead of a zone's usual look, on zones whose schedule uses holidays. Dates are month-day (10-31); a range can run over New Year. Easter and Thanksgiving move each year: write <code>easter</code> or <code>thanksgiving</code> (Canadian), with <code>-7</code> or <code>+1</code> for days before or after.</p>
+    </div>
+
+    <div id="sec-hub" class="sec" hidden>
+      <div class="card">
+        <dl id="hubinfo"></dl>
+        <div class="row" style="margin-top:12px">
+          <div><div>Pause for the NOMA app</div><div class="small">Let go of the hub so the NOMA app can use it, for pairing new strings.</div></div>
+          <label class="switch"><input type="checkbox" id="pause"><span></span></label>
+        </div>
+        <div style="margin-top:12px"><button class="btn" id="refresh">Read the strings again</button></div>
+      </div>
+      <h2>Hub timer backup</h2>
+      <div class="card">
+        <div class="row">
+          <div><div>Keep the hub's timer in step</div><div class="small">If this service is down, the hub still switches each string on and off at about the scheduled times, with the look it last had.</div></div>
+          <label class="switch"><input type="checkbox" id="backup"><span></span></label>
+        </div>
+        <div class="strings" id="timers" style="margin-top:10px"></div>
+      </div>
+      <h2>Location</h2>
+      <div class="card">
+        <div class="small" id="locnow"></div>
+        <div class="form" id="locform" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div id="sec-strings" class="sec" hidden>
+      <h2>Strings</h2>
+      <div class="card strings" id="setup-strings"></div>
+      <h2>Zones</h2>
+      <div class="card strings" id="setup-zones"></div>
+      <p class="small" style="margin:10px 4px">Names, zones and the house picture are set in <code>data/config.json</code> for now.</p>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="now" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg>Now</button>
+  <button data-tab="looks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Looks</button>
+  <button data-tab="create"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5l5 5L10 19H5v-5z"/><path d="M12.5 6.5l5 5"/></svg>Create</button>
+  <button data-tab="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Setup</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const BULBS = 24;
+const SECS = [["schedule", "Schedule"], ["holidays", "Holidays"], ["hub", "Hub"], ["strings", "Strings"]];
+const CATS = [["favourites", "Favourites"], ["saved", "Saved"], ["yours", "Yours"], ["colours", "Colours"], ["classics", "Christmas classics"], ["holidays", "Holidays"], ["shows", "Light shows"]];
+let PV = {programs: {}, previews: {}};   // preview animations for every theme, style and show (web/previews.json)
+
+let S = null, catalogue = [], byId = {}, zoneId = localStorage.zone || null, tab = localStorage.tab || "now",
+  cat = localStorage.cat || "colours", sec = localStorage.sec || "schedule", t0 = performance.now(), dragging = {};
+
+// ---------- talking to the service ----------
+
+async function post(path, body, method = "POST") {
+  try {
+    const r = await fetch(path, {method, headers: {"Content-Type": "application/json"}, body: body === undefined ? undefined : JSON.stringify(body)});
+    if (!r.ok) {
+      let msg = `Something went wrong (${r.status})`;
+      try { msg = (await r.json()).error || msg; } catch (e) {}
+      toast(msg.charAt(0).toUpperCase() + msg.slice(1));
+      return false;
+    }
+    return await r.json().catch(() => ({}));
+  } catch (e) { toast("Can't reach the lights service"); return false; }
+}
+
+function throttled(fn, ms) {
+  let last = 0, timer = null, args = null;
+  return (...a) => {
+    args = a;
+    const run = () => { last = performance.now(); timer = null; fn(...args); };
+    const wait = ms - (performance.now() - last);
+    if (wait <= 0) run(); else if (!timer) timer = setTimeout(run, wait);
+  };
+}
+
+function toast(msg, good) {
+  const el = $("toast"); el.textContent = msg; el.classList.add("show"); el.classList.toggle("good", !!good);
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 3500);
+}
+
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onmessage = e => { S = JSON.parse(e.data); render(); };
+  es.onerror = () => { $("hubline").innerHTML = '<span class="dot bad"></span>Service unreachable'; };
+}
+
+// ---------- the model the page works from ----------
+
+function zone() { return S.zones.find(z => z.id === zoneId) || S.zones[0]; }
+function strOf(mac) { return S.strings.find(s => s.mac === mac); }
+function zoneStrings() { return zone().strings.map(strOf).filter(Boolean); }
+function live(list) { return list.filter(s => s.online && s.program !== undefined); }
+
+function lookName(s) {
+  if (!s || s.program === undefined) return "Unknown";
+  if (s.program >= 45) return s.palette ? patternName(s.palette) || "Custom pattern" : "Custom pattern (colours unknown)";
+  return byId[s.program] ? byId[s.program].name : `Program ${s.program}`;
+}
+
+function same(list, key) { return list.length && list.every(s => s[key] === list[0][key]) ? list[0][key] : undefined; }
+
+function colours(s) {
+  if (!s || s.program === undefined) return Array(BULBS).fill(null);
+  // A custom pattern this service didn't send (the NOMA app, noma.py): we can't read its colours, so draw it
+  // lit in a soft white rather than grey, which looked like off
+  if (s.program >= 45) return s.palette ? s.palette.slice(0, BULBS).map(screenOf) : Array(BULBS).fill("d8d2c8");
+  const unit = unitOf(s.program);
+  return Array.from({length: BULBS}, (_, i) => unit[i % unit.length]);
+}
+
+// A look's colours as they should look on a screen. The steady preview frames use screen colours;
+// programs.json holds what's sent to the LEDs (warm white ff571b would look orange here). Mardi Gras and
+// Independence Day share Easter's preview, so those two keep their stored colours.
+function unitOf(id) {
+  const p = byId[id];
+  if (p && p.kind === "show") return showUnit(id, 0) || ["888888"];
+  const pv = id !== 29 && id !== 31 && preview(id, "steady");
+  if (pv && pv.frames.length) return Array.from({length: 8}, (_, i) => pv.frames[0].substr(i * 6, 6));
+  return (p && p.preview) || ["888888"];
+}
+
+// Custom colours: the swatches are the single-colour themes, with the LED value the theme sends and its screen
+// colour (warm white is ff571b on the LEDs, which would look orange on a screen)
+const SWATCH_IDS = [6, 8, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+let SWATCHES = [], SCREEN = {};
+function buildSwatches() {
+  SWATCHES = SWATCH_IDS.filter(id => byId[id] && byId[id].preview).map(id => ({led: byId[id].preview[0], screen: unitOf(id)[0], name: byId[id].name}));
+  SWATCHES.push({led: "000000", screen: "000000", name: "Off (dark bulb)"});
+  SCREEN = Object.fromEntries(SWATCHES.map(w => [w.led, w.screen]));
+}
+const screenOf = led => SCREEN[led] || led;
+const sameCols = (a, b) => !!a && !!b && a.length === b.length && a.every((c, i) => c === b[i]);
+function patternName(palette) { const p = palette && S.patterns.find(x => sameCols(x.colours, palette)); return p ? p.name : null; }
+
+// The preview for a program and style: {ms per frame, frames of 8 bulbs}, or null.
+function preview(program, mode) {
+  const p = PV.programs[program];
+  if (!p) return null;
+  const key = p.show || p[mode];
+  return key ? PV.previews[key] : null;
+}
+// Glimmer and chasing previews are timed from the speed slider ((10 - speed) x 100 ms). Show previews have a
+// fixed pace, but on the lights speed changes shows a lot, so the page scales them: the base pace at speed 5,
+// six times faster at 10, about 1.7 times slower at 1. An estimate.
+function frameMs(program, mode, speed, pv) {
+  if (program > 5 && (mode === "glimmer" || mode === "chasing")) return Math.max(100, (11 - (speed || 5)) * 100);
+  if (program <= 5) return Math.max(30, pv.ms * (11 - (speed || 5)) / 6);
+  return pv.ms;
+}
+// The 8 colours of one frame of a show's preview
+function showUnit(program, n) {
+  const pv = preview(program, "show");
+  if (!pv) return null;
+  const f = pv.frames[n % pv.frames.length];
+  return Array.from({length: 8}, (_, i) => f.substr(i * 6, 6));
+}
+
+// ---------- drawing the house ----------
+
+// n points evenly along a polyline, each with the unit normal pointing down (the side the bulbs hang on)
+function pathPoints(pts, n) {
+  const seg = [], len = [0];
+  for (let i = 1; i < pts.length; i++) {
+    const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    seg.push(d); len.push(len[i - 1] + d);
+  }
+  const total = len[len.length - 1] || 1;
+  return Array.from({length: n}, (_, k) => {
+    const at = total * k / (n - 1);
+    let i = 1; while (i < len.length - 1 && len[i] < at) i++;
+    const f = seg[i - 1] ? (at - len[i - 1]) / seg[i - 1] : 0;
+    const dx = (pts[i][0] - pts[i - 1][0]) / (seg[i - 1] || 1), dy = (pts[i][1] - pts[i - 1][1]) / (seg[i - 1] || 1);
+    let nx = -dy, ny = dx;
+    if (ny < 0 || (ny === 0 && nx < 0)) { nx = -nx; ny = -ny; }
+    return {x: pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, y: pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f, nx, ny};
+  });
+}
+
+// A C9 bulb hanging from the wire at (0,0): socket, then a body tapering to a point
+const C9 = "M-1.6 3.3C-1.6 2.3-.9 1.9 0 1.9S1.6 2.3 1.6 3.3C1.6 4.9.7 6.9 0 6.9S-1.6 4.9-1.6 3.3Z";
+let houseKey = "", bulbEls = [];
+function buildHouse() {
+  const key = JSON.stringify([S.strings.map(s => s.mac), S.layout]);
+  if (key === houseKey) return;
+  houseKey = key;
+  const svg = $("house"), ns = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  svg.innerHTML = '<defs><filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.5"/></filter></defs>';
+  const wires = el("g", {}, svg), glows = el("g", {filter: "url(#glow)"}, svg), bodies = el("g", {}, svg);
+  bulbEls = [];
+  S.strings.forEach((s, si) => {
+    const path = S.layout[s.mac] || [[290, 20 + si * 34], [10, 20 + si * 34]];
+    el("polyline", {class: "wirel", points: path.map(p => p.join(",")).join(" ")}, wires);
+    const els = pathPoints(path, BULBS).map(({x, y, nx, ny}) => {
+      const tf = `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${(Math.atan2(ny, nx) * 180 / Math.PI - 90).toFixed(1)}) scale(1.35)`;
+      const glow = el("circle", {cx: 0, cy: 4.4, r: 2.9, transform: tf}, glows);
+      const g = el("g", {transform: tf}, bodies);
+      el("rect", {class: "sock", x: -.8, y: .2, width: 1.6, height: 1.9, rx: .3}, g);
+      return {glow, body: el("path", {d: C9}, g), last: ""};
+    });
+    bulbEls.push({mac: s.mac, els});
+  });
+}
+
+// What a string's bulb i shows at time t (seconds): "rrggbb", or null when unknown
+function bulbColour(s, i, t) {
+  if (!s || s.program === undefined) return null;
+  const pv = s.program <= 44 && (s.program <= 5 || s.mode !== "steady") ? preview(s.program, s.mode) : null;
+  if (pv && pv.frames.length) {
+    const f = pv.frames[Math.floor(t * 1000 / (frameMs(s.program, s.mode, s.speed, pv) || 1000)) % pv.frames.length];
+    return f.substr((i % 8) * 6, 6);
+  }
+  return colours(s)[i] || null;
+}
+
+function setBulb(b, fill, glowOp, op, stroke) {
+  const key = fill + glowOp + op + stroke;
+  if (b.last === key) return;
+  b.last = key;
+  b.body.setAttribute("fill", fill); b.body.setAttribute("opacity", op);
+  b.body.setAttribute("stroke", stroke || "none"); b.body.setAttribute("stroke-width", ".4");
+  b.glow.setAttribute("fill", fill === "none" ? "#000" : fill); b.glow.setAttribute("opacity", glowOp);
+}
+
+function animateHouse() {
+  if (S) {
+    const t = (performance.now() - t0) / 1000, inZone = new Set(zone().strings);
+    for (const {mac, els} of bulbEls) {
+      const s = strOf(mac), br = s && s.brightness ? s.brightness / 100 : 1, other = inZone.has(mac) ? 1 : 0.4;
+      els.forEach((b, i) => {
+        if (!s || !s.online) return setBulb(b, "none", 0, other, "#4a5566");
+        const c = bulbColour(s, i, s.power ? t : 0);
+        if (!c) return setBulb(b, "#303846", 0, other);
+        const hex = c === "000000" ? "#303846" : "#" + c;     // a dark bulb looks unlit, not black
+        if (!s.power) return setBulb(b, hex, 0, (0.28 * other).toFixed(2));   // off: the look's colours, dim, no glow
+        setBulb(b, hex, (c === "000000" ? 0 : (0.35 + 0.65 * br) * other).toFixed(2), ((0.55 + 0.45 * br) * other).toFixed(2));
+      });
+    }
+  }
+  if (tab === "looks") animateCards();
+  requestAnimationFrame(animateHouse);
+}
+
+// Look cards: shows play their animation; colours play in the zone's current style (what tapping would give)
+function animateCards() {
+  const ms = performance.now(), on = live(zoneStrings()), mode = same(on, "mode") || "steady", speed = same(on, "speed") || 5;
+  document.querySelectorAll(".look[data-program]").forEach(card => {
+    const id = +card.dataset.program, pv = preview(id, id <= 5 ? "show" : mode);
+    if (!pv || !pv.frames.length || (id > 5 && mode === "steady")) return;
+    const n = Math.floor(ms / (frameMs(id, mode, speed, pv) || 1000)) % pv.frames.length, key = mode + n;
+    if (card.dataset.f === key) return;
+    card.dataset.f = key;
+    paintWire(card.querySelectorAll(".bulb"), pv.frames[n]);
+  });
+}
+function paintWire(bulbs, hex) {
+  bulbs.forEach((b, i) => { const c = hex.substr((i % 8) * 6, 6); b.style.setProperty("--c", c === "000000" ? "#303846" : "#" + c); });
+}
+const wire = cols => `<div class="wire" aria-hidden="true">${cols.map(c => `<span class="bulb" style="--c:#${c}"><i></i><b></b></span>`).join("")}</div>`;
+
+// ---------- rendering ----------
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+
+function render() {
+  if (!zoneId || !S.zones.some(z => z.id === zoneId)) zoneId = S.zones[0].id;
+  const h = S.hub;
+  $("hubline").innerHTML = h.connected ? '<span class="dot ok"></span>Hub connected'
+    : h.paused ? '<span class="dot"></span>Paused' : '<span class="dot bad"></span>Hub not connected';
+  const banner = $("banner");
+  banner.hidden = h.connected;
+  banner.textContent = h.paused ? "Paused for the NOMA app. Turn the pause off in Setup to take the lights back."
+    : "Reconnecting to the hub… If the NOMA app is open on a phone, it may have the hub.";
+  buildHouse();
+
+  $("zones").innerHTML = S.zones.map(z => `<button class="chip${z.id === zone().id ? " on" : ""}" data-zone="${esc(z.id)}">${esc(z.name)}</button>`).join("");
+  renderNow(); renderLooks(); renderCreate(); renderSetup();
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "tab-" + tab);
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+}
+
+function renderNow() {
+  const z = zone(), all = zoneStrings(), on = live(all), lit = on.filter(s => s.power);
+  const pending = all.some(s => s.pending);
+  $("zname").textContent = z.name;
+  const offline = all.filter(s => !s.online).length;
+  $("zsummary").innerHTML = (pending ? '<span class="spin"></span> ' : "") + esc(
+    !on.length ? (offline ? "Offline" : "Waiting for the strings")
+      : (lit.length === 0 ? "Off" : lit.length === on.length ? "On" : `${lit.length} of ${on.length} on`)
+      + (offline ? `, ${offline} offline` : ""));
+  const enabled = S.hub.connected && on.length > 0;
+  $("power").checked = lit.length > 0; $("power").disabled = !enabled;
+  if (!dragging.bright) { const b = same(on, "brightness") ?? (on[0] && on[0].brightness) ?? 75; $("bright").value = b; $("brightv").textContent = b + "%"; }
+  const lit0 = enabled && lit.length > 0;
+  $("bright").disabled = !lit0;
+
+  const prog = same(on, "program"), mode = same(on, "mode"), isShow = prog >= 1 && prog <= 5;
+  $("lookname").textContent = !on.length ? "–" : prog === undefined ? "Mixed" : lookName(on[0]);
+  $("nowname").textContent = `${z.name}: ${$("lookname").textContent}`;
+  $("nowstate").textContent = !on.length ? "" : lit.length === 0 ? "Off" : (isShow || !mode ? "" : mode[0].toUpperCase() + mode.slice(1) + " · ") + (same(lit, "brightness") ?? lit[0].brightness) + "%";
+  $("style").hidden = isShow;
+  document.querySelectorAll("#style button").forEach(b => { b.classList.toggle("on", b.dataset.mode === mode); b.disabled = !lit0; });
+  if (!dragging.speed) { const sp = same(on, "speed") ?? (on[0] && on[0].speed) ?? 5; $("speed").value = sp; $("speedv").textContent = sp; }
+  $("speed").disabled = !lit0;
+
+  renderSchedLine(z, lit.length > 0, on.length > 0);
+
+  $("strings").innerHTML = all.map(s => {
+    const state = !s.online ? '<span class="warn">Offline</span>'
+      : s.program === undefined ? "No answer yet"
+      : `${s.power ? "On" : "Off"} · ${esc(lookName(s))}${s.power ? ` · ${s.brightness}%` : ""}`;
+    return `<div class="s"><span>${esc(s.name)}</span><span class="small">${s.pending ? '<span class="spin"></span> ' : ""}${state}${s.warning ? ` <span class="warn">· ${esc(s.warning)}</span>` : ""}</span></div>`;
+  }).join("");
+}
+
+function category(p) {
+  if (p.kind === "show") return "shows";
+  if (p.menu.startsWith("Christmas Classics")) return "classics";
+  if (p.menu.startsWith("Holidays")) return "holidays";
+  return "colours";
+}
+
+function lookCard(p, cur) {
+  const unit = unitOf(p.id), fav = S.favourites.includes(p.id);
+  return `<div class="look${p.id === cur ? " on" : ""}" role="button" tabindex="0" data-program="${p.id}">${wire(Array.from({length: 12}, (_, i) => unit[i % unit.length]))}
+    <div class="name"><span>${esc(p.name)}</span><button class="fav" data-fav="${p.id}" aria-pressed="${fav}" aria-label="Favourite">${fav ? "★" : "☆"}</button></div>
+    ${p.id === cur ? '<div class="sub playing">Playing</div>' : ""}</div>`;
+}
+
+// A pattern's card: all 24 bulbs as on the house (bulb 1 on the right)
+const STYLE_NAMES = {steady: "Steady", glimmer: "Glimmer", chasing: "Chasing"};
+function patternCard(p, action, playing) {
+  const cols = p.colours.map(c => c === "000000" ? "303846" : screenOf(c)).reverse();
+  const btn = action === "play" ? `<button class="edit" data-edit="${esc(p.id)}" aria-label="Edit">✎</button>` : `<button class="del" data-pdel="${esc(p.id)}" aria-label="Delete">×</button>`;
+  return `<div class="look${playing ? " on" : ""}" role="button" tabindex="0" data-${action === "play" ? "pattern" : "load"}="${esc(p.id)}">${wire(cols)}
+    <div class="name"><span>${esc(p.name)}</span>${btn}</div>
+    <div class="sub${playing ? " playing" : ""}">${playing ? "Playing" : STYLE_NAMES[p.mode] + (p.mode === "steady" ? "" : ", speed " + p.speed)}</div></div>`;
+}
+
+// The colours a saved look's strings show, 4 bulbs each, and a one-line summary
+function savedLook(l) {
+  const cols = [], parts = [];
+  for (const s of S.strings) {
+    const e = l.strings[s.mac];
+    if (!e) continue;
+    const unit = !e.power ? ["303846"] : e.palette ? e.palette.map(screenOf) : unitOf(e.program);
+    for (let i = 0; i < 4; i++) cols.push(unit[i % unit.length]);
+    parts.push([s.name, !e.power ? "off" : e.palette ? (patternName(e.palette) || "custom pattern") : lookName({program: e.program})]);
+  }
+  const looks = [...new Set(parts.map(p => p[1]))];
+  return {cols, summary: looks.length === 1 ? `Every string: ${looks[0]}` : parts.map(p => `${p[0]}: ${p[1]}`).join(" · ")};
+}
+
+function renderLooks() {
+  if (!CATS.some(([k]) => k === cat)) cat = "colours";
+  $("cats").innerHTML = CATS.map(([k, n]) => `<button class="chip${k === cat ? " on" : ""}" data-cat="${k}">${n}</button>`).join("");
+  const cur = same(live(zoneStrings()), "program");
+  let html;
+  if (cat === "favourites") {
+    const favs = S.favourites.map(id => byId[id]).filter(Boolean);
+    html = favs.length ? favs.map(p => lookCard(p, cur)).join("") : '<p class="empty">Tap ☆ on any look to keep it here.</p>';
+  } else if (cat === "saved") {
+    html = '<button class="btn" id="savelook" style="grid-column:1/-1">Save what\'s on now as a look</button>'
+      + (S.saved_looks.length ? S.saved_looks.map(l => {
+        const v = savedLook(l);
+        return `<div class="look" role="button" tabindex="0" data-saved="${esc(l.id)}">${wire(v.cols.length ? v.cols : ["303846"])}
+          <div class="name"><span>${esc(l.name)}</span><button class="del" data-del="${esc(l.id)}" aria-label="Delete">×</button></div>
+          <div class="sub">${esc(v.summary)}</div></div>`;
+      }).join("") : '<p class="empty">A saved look remembers what every string is showing, so one tap brings it all back. Schedules can play them too.</p>');
+  } else if (cat === "yours") {
+    const on = live(zoneStrings()), pal = on.length && on.every(s => s.program >= 45 && sameCols(s.palette, on[0].palette)) ? on[0].palette : null;
+    html = '<button class="btn" data-tab="create" style="grid-column:1/-1">Make a pattern</button>'
+      + (S.patterns.length ? S.patterns.map(p => patternCard(p, "play", sameCols(p.colours, pal))).join("")
+        : '<p class="empty">Patterns you make in Create show up here. A pattern sets each of the 24 bulbs to its own colour.</p>');
+  } else {
+    html = catalogue.filter(p => category(p) === cat).map(p => lookCard(p, cur)).join("");
+  }
+  $("looks").innerHTML = html;
+}
+
+// ---------- schedules ----------
+
+const DAYNAMES = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
+function when(epoch) {
+  const d = new Date(epoch * 1000), now = new Date();
+  const t = d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).replace(" ", " ").toLowerCase();
+  const days = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 864e5);
+  return days === 0 ? t : days === 1 ? `tomorrow ${t}` : `${d.toLocaleDateString([], {weekday: "long"})} ${t}`;
+}
+function lookLabel(look) {
+  if (!look) return "the last look";
+  if (look.saved) { const l = S.saved_looks.find(x => x.id === look.saved); return l ? `“${l.name}”` : "a deleted look"; }
+  if (look.pattern) { const p = S.patterns.find(x => x.id === look.pattern); return p ? `“${p.name}”${look.mode ? ", " + look.mode : ""}` : "a deleted pattern"; }
+  const p = byId[look.program];
+  return (p ? p.name : `program ${look.program}`) + (look.mode && p && p.kind !== "show" ? `, ${look.mode}` : "");
+}
+// The enabled schedule that covers zone z: its own, or another zone's that shares its strings
+function scheduleFor(z) {
+  if (S.schedule_status[z.id]) return z;
+  return S.zones.find(o => S.schedule_status[o.id] && o.strings.some(m => z.strings.includes(m))) || null;
+}
+
+function renderSchedLine(z, lit, any) {
+  const el = $("schedline"), sz = scheduleFor(z);
+  if (!sz) { el.innerHTML = '<span>No schedule</span><button class="linkbtn" id="gosched">Set one up</button>'; return; }
+  const st = S.schedule_status[sz.id], whose = sz.id === z.id ? "" : `${esc(sz.name)} schedule: `;
+  if (st.error) { el.innerHTML = `<span class="warn">${whose}${esc(st.error)}</span>`; return; }
+  const until = st.next ? ` until <b>${when(st.next.at)}</b>` : "";
+  if (!any || lit === st.on) el.innerHTML = `<span>${whose}${st.on ? "On" : "Off"}${until} by the schedule</span>`;
+  else el.innerHTML = `<span>${whose}Held ${lit ? "on" : "off"}${until}</span><button class="linkbtn" data-resume="${esc(sz.id)}">Back to schedule</button>`;
+}
+
+function lookOptions(sel, none) {
+  const key = !sel ? "" : sel.saved ? "s:" + sel.saved : sel.pattern ? "c:" + sel.pattern : "p:" + sel.program;
+  const opt = (v, n) => `<option value="${esc(v)}"${v === key ? " selected" : ""}>${esc(n)}</option>`;
+  let h = opt("", none);
+  if (S.saved_looks.length) h += `<optgroup label="Saved looks">${S.saved_looks.map(l => opt("s:" + l.id, l.name)).join("")}</optgroup>`;
+  if (S.patterns.length) h += `<optgroup label="Your patterns">${S.patterns.map(p => opt("c:" + p.id, p.name)).join("")}</optgroup>`;
+  for (const [k, n] of CATS.filter(([k]) => !["favourites", "saved", "yours"].includes(k))) {
+    const ps = catalogue.filter(p => category(p) === k);
+    if (ps.length) h += `<optgroup label="${esc(n)}">${ps.map(p => opt("p:" + p.id, p.name)).join("")}</optgroup>`;
+  }
+  return h;
+}
+const readLook = (v, mode) => !v ? null : v.startsWith("s:") ? {saved: v.slice(2)}
+  : v.startsWith("c:") ? {pattern: v.slice(2), ...(mode ? {mode} : {})} : {program: +v.slice(2), ...(mode ? {mode} : {})};
+const options = (pairs, sel) => pairs.map(([v, n]) => `<option value="${v}"${String(v) === String(sel) ? " selected" : ""}>${n}</option>`).join("");
+const OFFSETS = [-60, -45, -30, -15, 0, 15, 30, 45, 60];
+const offsetName = m => m === 0 ? "Exactly" : `${Math.abs(m)} min ${m < 0 ? "before" : "after"}`;
+const MODEOPTS = [["", "Usual style"], ["steady", "Steady"], ["glimmer", "Glimmer"], ["chasing", "Chasing"]];
+
+let schedKey = "", schedDirty = false, schedZone = null;
+function renderSchedule(force) {
+  const z = zone(), saved = S.schedules[z.id];
+  const key = JSON.stringify([z.id, saved, S.saved_looks.map(l => l.id), S.patterns.map(p => [p.id, p.name])]);
+  if (z.id !== schedZone) force = true;            // another zone picked: its own schedule, unsaved edits dropped
+  if (!force && (schedDirty || key === schedKey) && $("s-enabled")) { renderTonight(); return; }
+  schedKey = key; schedDirty = false; schedZone = z.id;
+  const s = saved || {enabled: false, on: {at: "sunset", offset: 0}, off: {at: "time", time: "23:00"}, look: null, brightness: null, days: {}, holidays: true};
+  const other = S.zones.find(o => o.id !== z.id && S.schedules[o.id] && S.schedules[o.id].enabled && o.strings.some(m => z.strings.includes(m)));
+  $("schedcard").innerHTML = `
+    <div class="row"><div><div class="big">Schedule for ${esc(z.name)}</div><div class="small">${other ? `${esc(other.name)} has a schedule for some of these strings. A string follows one schedule.` : "Pick the zone with the chips above."}</div></div>
+      <label class="switch"><input type="checkbox" id="s-enabled"${s.enabled ? " checked" : ""}><span></span></label></div>
+    <div class="form" style="margin-top:14px">
+      <label class="f"><span>On</span><span class="pair">
+        <select id="on-at">${options([["sunset", "At sunset"], ["time", "At a time"]], s.on.at)}</select>
+        <select id="on-offset"${s.on.at !== "sunset" ? " hidden" : ""}>${options(OFFSETS.map(m => [m, offsetName(m)]), s.on.offset || 0)}</select>
+        <input type="time" id="on-time" value="${esc(s.on.time || "17:00")}"${s.on.at !== "time" ? " hidden" : ""}></span></label>
+      <label class="f"><span>Off</span><span class="pair">
+        <select id="off-at">${options([["time", "At a time"], ["after", "After"], ["sunrise", "At sunrise"]], s.off.at)}</select>
+        <input type="time" id="off-time" value="${esc(s.off.time || "23:00")}"${s.off.at !== "time" ? " hidden" : ""}>
+        <select id="off-hours"${s.off.at !== "after" ? " hidden" : ""}>${options([1, 2, 3, 4, 5, 6, 7, 8, 10, 12].map(h => [h, `${h} hour${h > 1 ? "s" : ""}`]), s.off.hours || 6)}</select>
+        <select id="off-offset"${s.off.at !== "sunrise" ? " hidden" : ""}>${options(OFFSETS.map(m => [m, offsetName(m)]), s.off.offset || 0)}</select></span></label>
+      <label class="f"><span>Look</span><span class="pair"><select id="s-look">${lookOptions(s.look, "Keep the last look")}</select>
+        <select id="s-mode">${options(MODEOPTS, (s.look && s.look.mode) || "")}</select></span></label>
+      <label class="f"><span>Brightness</span><select id="s-bright">${options([["", "Keep it as it is"], ...[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(b => [b, b + "%"])], s.brightness || "")}</select></label>
+      <div class="row"><div><div>Holiday looks</div><div class="small">Play the holiday's look on its dates (Setup › Holidays).</div></div>
+        <label class="switch"><input type="checkbox" id="s-hols"${s.holidays ? " checked" : ""}><span></span></label></div>
+      <details${Object.keys(s.days || {}).length ? " open" : ""}><summary>A different look on some days</summary>
+        ${DAYNAMES.map((d, i) => `<label class="f inline"><span>${d}</span><select data-day="${i}">${lookOptions((s.days || {})[i], "The usual look")}</select></label>`).join("")}
+      </details>
+      <div class="tonight" id="tonight"></div>
+      <button class="btn primary" id="s-save" disabled>Save schedule</button>
+    </div>`;
+  renderTonight();
+}
+function renderTonight() {
+  const el = $("tonight"), st = S.schedule_status[zone().id];
+  if (!el) return;
+  if (!st || !st.evening) { el.innerHTML = schedDirty ? "Save to see the times." : "Not running. Switch it on and save."; return; }
+  const e = st.evening, why = e.why === "default" ? "" : ` (${esc(e.why)})`;
+  el.innerHTML = `${e.on_at * 1000 < Date.now() ? "Now" : "Next"}: on at <b>${when(e.on_at)}</b> with <b>${esc(lookLabel(e.look))}</b>${why}, off at <b>${when(e.off_at)}</b>.`
+    + (schedDirty ? " Save to update." : "");
+}
+function readSchedule() {
+  const v = id => $(id).value, days = {};
+  document.querySelectorAll("[data-day]").forEach(el => { if (el.value) days[el.dataset.day] = readLook(el.value); });
+  return {enabled: $("s-enabled").checked,
+    on: v("on-at") === "sunset" ? {at: "sunset", offset: +v("on-offset")} : {at: "time", time: v("on-time")},
+    off: v("off-at") === "time" ? {at: "time", time: v("off-time")} : v("off-at") === "after" ? {at: "after", hours: +v("off-hours")} : {at: "sunrise", offset: +v("off-offset")},
+    look: readLook(v("s-look"), v("s-mode")), brightness: v("s-bright") ? +v("s-bright") : null, holidays: $("s-hols").checked, days};
+}
+
+// ---------- holidays ----------
+
+let holsKey = "", holsDirty = false;
+function holRow(h) {
+  return `<div class="hrow"><div class="cols"><input type="text" data-h="name" value="${esc(h.name || "")}" placeholder="Name">
+    <div class="pair"><input type="text" data-h="from" value="${esc(h.from || "")}" placeholder="From (MM-DD)"><input type="text" data-h="to" value="${esc(h.to || "")}" placeholder="To (MM-DD)"></div>
+    <select data-h="look">${lookOptions(h.look, "Pick a look")}</select></div>
+    <button class="del" data-hdel aria-label="Remove">×</button></div>`;
+}
+function renderHolidays(force) {
+  const key = JSON.stringify([S.holidays, S.saved_looks.map(l => l.id), S.patterns.map(p => [p.id, p.name])]);
+  if (!force && (holsDirty || key === holsKey) && $("hols").children.length) return;
+  holsKey = key; holsDirty = false; $("h-save").disabled = true;
+  $("hols").innerHTML = S.holidays.map(holRow).join("") || '<p class="empty">No holidays.</p>';
+}
+function readHolidays() {
+  return [...document.querySelectorAll("#hols .hrow")].map(r => {
+    const f = k => r.querySelector(`[data-h="${k}"]`).value.trim();
+    return {name: f("name"), from: f("from"), to: f("to"), look: readLook(f("look"))};
+  }).filter(h => h.name || h.from || h.to);
+}
+
+// ---------- setup ----------
+
+let locKey = "";
+function renderSetup() {
+  $("secs").innerHTML = SECS.map(([k, n]) => `<button class="chip${k === sec ? " on" : ""}" data-sec="${k}">${n}</button>`).join("");
+  document.querySelectorAll(".sec").forEach(el => el.hidden = el.id !== "sec-" + sec);
+  renderSchedule(); renderHolidays();
+  const h = S.hub;
+  $("hubinfo").innerHTML = `<dt>Status</dt><dd>${h.connected ? "Connected" : h.paused ? "Paused" : "Not connected"}</dd>`
+    + (h.since && h.connected ? `<dt>Since</dt><dd>${new Date(h.since * 1000).toLocaleString()}</dd>` : "")
+    + `<dt>Firmware</dt><dd>${esc(h.firmware || "–")}</dd><dt>Hub MAC</dt><dd>${esc(h.hub_mac || "–")}</dd>`;
+  $("pause").checked = h.paused;
+  $("backup").checked = S.hub_timer.backup;
+  const fmt12 = hm => { const [a, b] = hm.split(":").map(Number); return new Date(2000, 0, 1, a, b).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).toLowerCase(); };
+  $("timers").innerHTML = S.strings.map(s => {
+    const t = S.hub_timer.timers[s.mac];
+    return `<div class="s"><span>${esc(s.name)}</span><span class="small">${!t ? "not read yet" : t.enabled ? `on ${fmt12(t.on)}, off ${fmt12(t.off)}` : "off"}</span></div>`;
+  }).join("");
+  const L = S.location, tm = e => e ? new Date(e * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).toLowerCase() : "–";
+  $("locnow").textContent = `Today: sunrise ${tm(L.sunrise)}, sunset ${tm(L.sunset)}, worked out for ${L.name}${L.set ? "" : " (from the time zone, " + S.timezone + ")"}.`;
+  const lk = JSON.stringify(L.set ? [L.lat, L.lon, L.name] : null);
+  if (lk !== locKey || !$("loc-lat")) {
+    locKey = lk;
+    $("locform").innerHTML = `<label class="f"><span>Latitude</span><input type="number" step="0.01" id="loc-lat" value="${L.set ? L.lat : ""}" placeholder="${L.lat}"></label>
+      <label class="f"><span>Longitude</span><input type="number" step="0.01" id="loc-lon" value="${L.set ? L.lon : ""}" placeholder="${L.lon}"></label>
+      <label class="f"><span>Name</span><input type="text" id="loc-name" value="${esc(L.set ? L.name : "")}" placeholder="Home"></label>
+      <div class="row"><span class="small">Two decimals is plenty (about 1 km).</span><span style="display:flex;gap:8px">${L.set ? '<button class="btn" id="loc-reset">Use the time zone</button>' : ""}<button class="btn primary" id="loc-save">Save</button></span></div>`;
+  }
+  $("setup-strings").innerHTML = S.strings.map(s =>
+    `<div class="s"><span>${s.number}. ${esc(s.name)}</span><span class="small">${esc(s.mac)} · ${s.online ? "online" : '<span class="warn">offline</span>'}</span></div>`).join("");
+  $("setup-zones").innerHTML = S.zones.map(z =>
+    `<div class="s"><span>${esc(z.name)}</span><span class="small">${z.strings.map(m => esc((strOf(m) || {name: m}).name)).join(", ")}</span></div>`).join("");
+}
+
+// ---------- the pattern editor ----------
+
+// The pattern being edited, kept in the browser so a reload doesn't lose it. Colours are LED values, bulb 1 first.
+const LIVE_MS = 350;             // live preview: at most about 3 changes a second, as the NOMA app does
+const blank = () => ({id: null, name: "", colours: Array(BULBS).fill("ff571b"), mode: "steady", speed: 5, dirty: false});
+let ED = Object.assign(blank(), JSON.parse(localStorage.ed || "null") || {});
+let brush = localStorage.brush || "ff0000", customs = JSON.parse(localStorage.customs || "[]"), undos = [], edTool = null;
+let stripes = {cols: [], each: 2};
+const edKeep = () => { localStorage.ed = JSON.stringify(ED); };
+
+function buildEditor() {
+  $("ed-bulbs").innerHTML = Array.from({length: BULBS}, (_, i) =>
+    `<span class="eb" data-i="${i}"><i></i><b></b>${[0, 5, 11, 17, 23].includes(i) ? `<small>${i + 1}</small>` : ""}</span>`).join("");
+}
+
+function snapshotEd() { return {colours: ED.colours.slice(), mode: ED.mode, speed: ED.speed}; }
+function pushUndo() { undos.push(snapshotEd()); if (undos.length > 60) undos.shift(); }
+// Change the pattern: remember the old one for Undo, redraw, keep it, and show it on the lights if Live is on
+function edit(fn, undo = true) {
+  if (undo) pushUndo();
+  fn();
+  ED.dirty = true;
+  edChanged();
+}
+function edChanged() { edKeep(); edRender(); if ($("ed-live").checked) sendLive(); }
+
+const sendLive = throttled(() => post(zpath("pattern"), {colours: ED.colours, mode: ED.mode, speed: ED.speed, live: true}), LIVE_MS);
+
+function edRender() {
+  document.querySelectorAll("#ed-bulbs .eb").forEach(b => {
+    const c = ED.colours[+b.dataset.i];
+    b.classList.toggle("dark", c === "000000");
+    b.style.setProperty("--c", "#" + screenOf(c));
+  });
+  const used = [...new Set([...customs, ...ED.colours])].filter(c => !SCREEN[c]).slice(-8);
+  const sw = w => `<button class="sw${w.led === "000000" ? " dark" : ""}${w.led === brush ? " on" : ""}" data-sw="${w.led}" title="${esc(w.name)}" aria-label="${esc(w.name)}" style="--c:#${w.screen}"></button>`;
+  const html = SWATCHES.map(sw).join("") + used.map(c => sw({led: c, screen: c, name: "#" + c})).join("");
+  if ($("ed-sw").innerHTML !== html) $("ed-sw").innerHTML = html;
+  $("ed-title").textContent = ED.id ? ED.name : "New pattern";
+  $("ed-sub").textContent = ED.dirty ? (ED.id ? "Changed, not saved yet" : "Not saved yet") : ED.id ? "Saved" : "Pick a colour, then tap or drag along the bulbs.";
+  document.querySelectorAll("#ed-style button").forEach(b => b.classList.toggle("on", b.dataset.edmode === ED.mode));
+  $("ed-speedrow").hidden = ED.mode === "steady";
+  if (!dragging["ed-speed"]) { $("ed-speed").value = ED.speed; $("ed-speedv").textContent = ED.speed; }
+  $("ed-undo").disabled = !undos.length;
+  $("ed-copy").hidden = !ED.id;
+  document.querySelectorAll("#ed-tools [data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === edTool));
+  renderPanel();
+}
+
+function renderPanel() {
+  const el = $("ed-panel");
+  el.hidden = !edTool;
+  if (edTool === "stripes") {
+    el.innerHTML = `<div>Tap colours above to add them, in order. Each one gets the same number of bulbs, repeated along the string.</div>
+      <div class="stripecols">${stripes.cols.map((c, i) => `<button class="sw small${c === "000000" ? " dark" : ""}" style="--c:#${screenOf(c)}" data-unstripe="${i}" aria-label="Remove"></button>`).join("") || '<span class="small">No colours yet</span>'}
+        ${stripes.cols.length ? '<button class="linkbtn" data-unstripe="all">Clear</button>' : ""}</div>
+      <div class="row"><span>Bulbs each</span><div class="seg" style="flex:1;max-width:240px">${[1, 2, 3, 4, 6].map(n => `<button data-each="${n}" class="${n === stripes.each ? "on" : ""}">${n}</button>`).join("")}</div></div>
+      <div class="row"><span class="small">Undo puts back what was there before.</span><button class="btn" data-tool="stripes">Done</button></div>`;
+  } else if (edTool === "from") {
+    if (!el.querySelector("select")) {
+      const z = zone(), groups = CATS.filter(([k]) => !["favourites", "saved", "yours", "shows"].includes(k));
+      el.innerHTML = `<div>Start from a look's colours, then change what you like.</div>
+        <select id="ed-from"><option value="">Pick a look…</option><option value="now">What ${esc(z.name)} shows now</option>
+        ${groups.map(([k, n]) => `<optgroup label="${esc(n)}">${catalogue.filter(p => category(p) === k).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+    }
+  } else el.innerHTML = "";
+}
+
+function applyStripes() {
+  if (!stripes.cols.length) return;
+  ED.colours = Array.from({length: BULBS}, (_, i) => stripes.cols[Math.floor(i / stripes.each) % stripes.cols.length]);
+}
+
+// The LED colours of what the zone shows now, or of a theme (its colours repeated along the string)
+function coloursFrom(v) {
+  if (v === "now") {
+    const s = live(zoneStrings())[0];
+    if (!s) return null;
+    if (s.program >= 45) return s.palette ? s.palette.slice() : null;
+    v = s.program;
+  }
+  const p = byId[+v];
+  if (!p || !p.preview) return null;
+  return Array.from({length: BULBS}, (_, i) => p.preview[i % p.preview.length]);
+}
+
+function tool(name) {
+  if (name === "undo") { if (undos.length) { Object.assign(ED, undos.pop()); ED.dirty = true; edChanged(); } return; }
+  if (name === "fill") return edit(() => { ED.colours = Array(BULBS).fill(brush); });
+  if (name === "mirror") return edit(() => { for (let i = 0; i < BULBS / 2; i++) ED.colours[BULBS - 1 - i] = ED.colours[i]; });
+  if (name === "shift") return edit(() => { ED.colours.unshift(ED.colours.pop()); });
+  if (name === edTool) { edTool = null; edRender(); return; }
+  edTool = name;
+  if (name === "stripes") {
+    const seen = [];
+    for (const c of ED.colours) if (!seen.includes(c) && seen.length < 6) seen.push(c);
+    stripes = {cols: seen.length < BULBS / 2 ? seen : [brush], each: 2};
+    pushUndo();
+  }
+  $("ed-panel").innerHTML = "";
+  edRender();
+}
+
+function loadPattern(p) {
+  if (ED.dirty && !confirm(`Drop the changes to ${ED.id ? "“" + ED.name + "”" : "the new pattern"}?`)) return false;
+  ED = p ? {id: p.id, name: p.name, colours: p.colours.slice(), mode: p.mode, speed: p.speed, dirty: false} : blank();
+  undos = []; edTool = null;
+  edChanged(); renderCreate();
+  return true;
+}
+
+async function savePattern(asNew) {
+  let name = ED.name;
+  if (!ED.id || asNew) {
+    name = prompt("Name this pattern:", asNew ? `${ED.name} 2` : "");
+    if (!name || !name.trim()) return;
+    name = name.trim();
+  }
+  const body = {name, colours: ED.colours, mode: ED.mode, speed: ED.speed};
+  const r = ED.id && !asNew ? await post(`/api/patterns/${encodeURIComponent(ED.id)}`, body, "PUT") : await post("/api/patterns", body);
+  if (r && r.pattern) { Object.assign(ED, {id: r.pattern.id, name: r.pattern.name, dirty: false}); edKeep(); renderCreate(); toast(`Saved “${r.pattern.name}”`, true); }
+}
+
+function renderCreate() {
+  const z = zone();
+  $("ed-livesub").textContent = `On ${z.name}, while this is on. Strings that are off come on.`;
+  $("ed-play").textContent = `Play on ${z.name}`;
+  if (ED.id && !S.patterns.some(p => p.id === ED.id)) { ED.id = null; ED.dirty = true; edKeep(); }    // deleted elsewhere
+  const key = JSON.stringify([S.patterns, ED.id]);
+  if (key !== renderCreate.key) {
+    renderCreate.key = key;
+    $("ed-list").innerHTML = S.patterns.length ? S.patterns.map(p => patternCard(p, "load", p.id === ED.id)).join("").replace(/Playing/g, "Editing")
+      : '<p class="empty">Nothing saved yet. Tap Save when you like what you made.</p>';
+  }
+  edRender();
+}
+
+// Painting: tap a bulb, or drag along them. Which bulb is worked out from the finger's x, so it doesn't
+// matter if the finger drifts up or down.
+let stroke = null;
+function paintAt(e) {
+  const r = $("ed-bulbs").getBoundingClientRect();
+  const i = Math.max(0, Math.min(BULBS - 1, BULBS - 1 - Math.floor((e.clientX - r.left) / r.width * BULBS)));
+  // a quick swipe reports only a few points: paint every bulb between the last one and this one
+  const from = stroke.last ?? i, todo = [];
+  for (let k = Math.min(from, i); k <= Math.max(from, i); k++) if (ED.colours[k] !== brush) todo.push(k);
+  stroke.last = i;
+  if (!todo.length) return;
+  if (!stroke.changed) { pushUndo(); stroke.changed = true; }
+  for (const k of todo) ED.colours[k] = brush;
+  ED.dirty = true;
+  edChanged();
+}
+$("ed-bulbs").addEventListener("pointerdown", e => {
+  stroke = {changed: false};
+  $("ed-bulbs").setPointerCapture(e.pointerId);
+  paintAt(e);
+});
+$("ed-bulbs").addEventListener("pointermove", e => { if (stroke) paintAt(e); });
+for (const ev of ["pointerup", "pointercancel"]) $("ed-bulbs").addEventListener(ev, () => { stroke = null; });
+
+function pickBrush(c) {
+  brush = localStorage.brush = c;
+  if (edTool === "stripes") { stripes.cols.push(c); edit(applyStripes, false); }
+  else edRender();
+}
+
+// ---------- input ----------
+
+const zpath = p => `/api/zones/${encodeURIComponent(zone().id)}/${p}`;
+const sendBright = throttled(v => post(zpath("brightness"), {pct: +v}), 200);
+const sendSpeed = throttled(v => post(zpath("speed"), {speed: +v}), 250);
+
+async function saveLook() {
+  const name = prompt("Name this look (it saves what every string is showing now):");
+  if (name && name.trim() && await post("/api/looks", {name: name.trim()})) { toast(`Saved “${name.trim()}”`, true); cat = localStorage.cat = "saved"; }
+}
+
+document.addEventListener("click", async e => {
+  if (!S) return;
+  const t = e.target;
+  const fav = t.closest("[data-fav]");
+  if (fav) { const id = +fav.dataset.fav; post("/api/favourites", {program: id, on: !S.favourites.includes(id)}); return; }
+  const del = t.closest("[data-del]");
+  if (del) {
+    const l = S.saved_looks.find(x => x.id === del.dataset.del);
+    if (l && confirm(`Delete the saved look “${l.name}”?`)) post(`/api/looks/${encodeURIComponent(l.id)}`, undefined, "DELETE");
+    return;
+  }
+  if (t.closest("[data-hdel]")) { t.closest(".hrow").remove(); holsDirty = true; $("h-save").disabled = false; return; }
+  const ed = t.closest("[data-edit]");
+  if (ed) { const p = S.patterns.find(x => x.id === ed.dataset.edit); if (p && loadPattern(p)) { tab = localStorage.tab = "create"; render(); window.scrollTo(0, 0); } return; }
+  const pdel = t.closest("[data-pdel]");
+  if (pdel) {
+    const p = S.patterns.find(x => x.id === pdel.dataset.pdel);
+    if (p && confirm(`Delete the pattern “${p.name}”?`)) post(`/api/patterns/${encodeURIComponent(p.id)}`, undefined, "DELETE");
+    return;
+  }
+  const card = t.closest(".look");
+  if (card && card.dataset.pattern) { post(`/api/patterns/${encodeURIComponent(card.dataset.pattern)}/play`, {zone: zone().id}); return; }
+  if (card && card.dataset.load) { const p = S.patterns.find(x => x.id === card.dataset.load); if (p && p.id !== ED.id) loadPattern(p); return; }
+  if (card) {
+    if (card.dataset.program) post(zpath("look"), {program: +card.dataset.program});
+    else if (card.dataset.saved) post(`/api/looks/${encodeURIComponent(card.dataset.saved)}/play`, {});
+    return;
+  }
+  const b = t.closest("button");
+  if (!b) return;
+  if (b.dataset.zone) { zoneId = localStorage.zone = b.dataset.zone; render(); }
+  else if (b.dataset.tab) { tab = localStorage.tab = b.dataset.tab; render(); window.scrollTo(0, 0); }
+  else if (b.dataset.cat) { cat = localStorage.cat = b.dataset.cat; renderLooks(); }
+  else if (b.dataset.sec) { sec = localStorage.sec = b.dataset.sec; renderSetup(); }
+  else if (b.dataset.mode) { post(zpath("style"), {mode: b.dataset.mode}); }
+  else if (b.dataset.sw) { pickBrush(b.dataset.sw); }
+  else if (b.dataset.tool) { tool(b.dataset.tool); }
+  else if (b.dataset.edmode) { edit(() => { ED.mode = b.dataset.edmode; }); }
+  else if (b.dataset.each) { stripes.each = +b.dataset.each; edit(applyStripes, false); }
+  else if (b.dataset.unstripe) { if (b.dataset.unstripe === "all") stripes.cols = []; else stripes.cols.splice(+b.dataset.unstripe, 1); edit(applyStripes, false); }
+  else if (b.id === "ed-new") { loadPattern(null); }
+  else if (b.id === "ed-save") { savePattern(false); }
+  else if (b.id === "ed-copy") { savePattern(true); }
+  else if (b.id === "ed-play") { post(zpath("pattern"), {colours: ED.colours, mode: ED.mode, speed: ED.speed}); }
+  else if (b.dataset.resume) { post(`/api/zones/${encodeURIComponent(b.dataset.resume)}/resume`, {}); }
+  else if (b.id === "change") { tab = localStorage.tab = "looks"; render(); window.scrollTo(0, 0); }
+  else if (b.id === "savelook" || b.id === "savelook2") { await saveLook(); render(); }
+  else if (b.id === "gosched") { tab = localStorage.tab = "setup"; sec = localStorage.sec = "schedule"; render(); window.scrollTo(0, 0); }
+  else if (b.id === "refresh") { post("/api/refresh", {}); }
+  else if (b.id === "s-save") {
+    b.disabled = true;
+    if (await post(`/api/schedules/${encodeURIComponent(zone().id)}`, readSchedule(), "PUT")) { schedDirty = false; toast("Schedule saved", true); }
+    else b.disabled = false;
+  }
+  else if (b.id === "h-add") { const n = $("hols").querySelector(".empty"); if (n) n.remove(); $("hols").insertAdjacentHTML("beforeend", holRow({})); holsDirty = true; $("h-save").disabled = false; }
+  else if (b.id === "h-save") { if (await post("/api/holidays", readHolidays(), "PUT")) { holsDirty = false; toast("Holidays saved", true); renderHolidays(true); } }
+  else if (b.id === "loc-save") {
+    const lat = $("loc-lat").value, lon = $("loc-lon").value;
+    if (!lat || !lon) { toast("Enter both latitude and longitude"); return; }
+    if (await post("/api/location", {lat: +lat, lon: +lon, name: $("loc-name").value}, "PUT")) toast("Location saved", true);
+  }
+  else if (b.id === "loc-reset") { post("/api/location", {lat: null}, "PUT"); }
+});
+document.addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches(".look[role=button]")) { e.preventDefault(); e.target.click(); }
+});
+// Editing a form: keep it from being redrawn by live updates until it's saved
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.closest("#schedcard")) {
+    schedDirty = true; $("s-save").disabled = false;
+    if (t.id === "on-at") { $("on-offset").hidden = t.value !== "sunset"; $("on-time").hidden = t.value !== "time"; }
+    if (t.id === "off-at") { $("off-time").hidden = t.value !== "time"; $("off-hours").hidden = t.value !== "after"; $("off-offset").hidden = t.value !== "sunrise"; }
+    renderTonight();
+  }
+  if (t.closest("#hols")) { holsDirty = true; $("h-save").disabled = false; }
+  if (t.id === "ed-pick") {           // another colour: becomes the brush, and stays in the swatches
+    const c = t.value.slice(1).toLowerCase();
+    customs = [...customs.filter(x => x !== c), c].slice(-8); localStorage.customs = JSON.stringify(customs);
+    brush = localStorage.brush = c;
+  }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "ed-pick") pickBrush(t.value.slice(1).toLowerCase());
+  if (t.id === "ed-from" && t.value) {
+    const cols = coloursFrom(t.value);
+    if (!cols) { toast("Nothing to take from there"); return; }
+    edit(() => { ED.colours = cols; });
+    t.value = "";
+  }
+});
+$("ed-live").addEventListener("change", e => { if (e.target.checked) sendLive(); });
+$("ed-speed").addEventListener("input", e => { if (!dragging["ed-speed"]) pushUndo(); dragging["ed-speed"] = true; ED.speed = +e.target.value; $("ed-speedv").textContent = ED.speed; ED.dirty = true; edKeep(); if ($("ed-live").checked) sendLive(); });
+$("ed-speed").addEventListener("change", () => { setTimeout(() => dragging["ed-speed"] = false, 300); edRender(); });
+$("backup").addEventListener("change", e => post("/api/hub/timer-backup", {on: e.target.checked}, "PUT"));
+$("power").addEventListener("change", e => post(zpath("power"), {on: e.target.checked}));
+$("pause").addEventListener("change", e => post("/api/hub/pause", {paused: e.target.checked}));
+for (const [id, out, send, unit] of [["bright", "brightv", sendBright, "%"], ["speed", "speedv", sendSpeed, ""]]) {
+  const el = $(id);
+  el.addEventListener("input", () => { dragging[id] = true; $(out).textContent = el.value + unit; send(el.value); });
+  el.addEventListener("change", () => { send(el.value); setTimeout(() => dragging[id] = false, 1500); });
+}
+
+Promise.all([fetch("/api/catalogue").then(r => r.json()), fetch("/previews.json").then(r => r.json()).catch(() => PV)]).then(([c, pv]) => {
+  catalogue = c; byId = Object.fromEntries(c.map(p => [p.id, p])); PV = pv;
+  buildSwatches(); buildEditor();
+  connect();
+  requestAnimationFrame(animateHouse);
+});
+</script>
+</body>
+</html>

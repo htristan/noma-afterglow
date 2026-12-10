@@ -1,0 +1,379 @@
+"""Tests against the fake hub and the recorded captures.  Run:  .venv/bin/python tests/test_service.py"""
+import asyncio
+import json
+import random
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
+
+from fakehub import MACS, FakeHub  # noqa: E402
+from noma import controller as C  # noqa: E402
+from noma import protocol as P  # noqa: E402
+from noma.controller import Controller  # noqa: E402
+from noma.link import HubLink  # noqa: E402
+from noma import schedule as SC  # noqa: E402
+from noma.schedule import Scheduler  # noqa: E402
+from noma.store import Store  # noqa: E402
+from noma.web import make_app  # noqa: E402
+
+CATALOGUE = json.loads((ROOT / "docs" / "programs.json").read_text())
+
+
+def test_frames():
+    for op in (P.power(True), P.brightness(60), P.theme(13, 1, 9), P.palette(["ff0000"] * 24)):
+        assert P.unframe(P.frame(op)) == op
+    # a real frame: brightness 100 (BF 64)
+    assert P.unframe(P.frame(bytes([0xBF, 0x64]), key=0x5A))[0] == 0xBF
+    assert P.sync_time(0x6B1977ED) == b"synT\xedw\x19k"
+
+
+def test_parser_on_captures():
+    """Every byte the real hub sent in recorded relay sessions parses, whatever the chunking.
+    The captures (from tools/relay.py) aren't in the repo; with none, this test is skipped."""
+    stream = b""
+    for log in sorted((ROOT / "captures").glob("*.log")):
+        for line in log.read_text().splitlines():
+            m = re.search(r"HUB->APP\s+\d+B hex=([0-9a-f]+)", line)
+            if m:
+                stream += bytes.fromhex(m.group(1))
+    if not stream:
+        print("skipped test_parser_on_captures: no captures/*.log")
+        return
+    for seed in range(5):
+        rnd = random.Random(seed)
+        parser, msgs, i = P.StreamParser(), [], 0
+        while i < len(stream):
+            n = rnd.randint(1, 40)
+            msgs += parser.feed(stream[i:i + n])
+            i += n
+        assert parser.buf == b"" and parser.take_skipped() == b"", "parser left or skipped bytes"
+        kinds = {m.kind for m in msgs}
+        assert {"hello", "ble", "version", "timers", "timer_ack", "data"} <= kinds, kinds
+    states = [P.parse_state(m.payload) for m in msgs if m.kind == "data" and m.payload[0] == 0xA6]
+    assert states and all(s and 0 <= s["brightness"] <= 100 for s in states)
+
+
+def test_schedule_plan():
+    """When a schedule switches, what it plays, and the hub timer it asks for, at fixed dates (no hub)."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("America/Toronto")
+
+    class Stub:
+        extras, strings, connected, on_connect = [], [], False, None
+    store = Store(tempfile.mkdtemp())
+    store.config["zones"] = [{"id": "roofline", "name": "Roofline", "strings": [MACS[0]]}]
+    sc = Scheduler(Stub(), store, Stub(), "America/Toronto")
+    programs = {p["id"]: p for p in CATALOGUE}
+    s = SC.check_schedule({"enabled": True, "on": {"at": "sunset", "offset": 0}, "off": {"at": "time", "time": "23:00"},
+                           "look": {"program": 44}, "days": {"5": {"program": 1}}}, programs, store)
+    at = lambda *a: datetime(*a, tzinfo=tz)
+    last, nxt = sc.plan(s, at(2026, 12, 9, 20, 0))
+    assert last["on"] and last["at"].strftime("%H:%M") in ("16:39", "16:40", "16:41") and last["look"] == {"program": 44}
+    assert not nxt["on"] and nxt["at"] == at(2026, 12, 9, 23, 0)
+    last, nxt = sc.plan(s, at(2026, 12, 9, 23, 30))
+    assert not last["on"] and nxt["on"] and nxt["at"].date().day == 10
+    # Saturdays play the show; Halloween beats everything; holidays can be switched off
+    assert sc.look_for(s, at(2026, 12, 12, 0, 0).date()) == ({"program": 1}, "Saturdays")
+    assert sc.look_for(s, at(2026, 10, 24, 0, 0).date()) == ({"program": 32}, "Halloween")
+    assert sc.look_for({**s, "holidays": False}, at(2026, 10, 24, 0, 0).date())[1] == "Saturdays"
+    # off after some hours, and at sunrise (the next morning)
+    s2 = {**s, "on": {"at": "time", "time": "17:30"}, "off": {"at": "after", "hours": 5}}
+    assert sc.plan(s2, at(2026, 12, 9, 22, 0))[1]["at"] == at(2026, 12, 9, 22, 30)
+    s3 = {**s, "off": {"at": "sunrise", "offset": -30}}
+    off = sc.plan(s3, at(2026, 12, 9, 23, 0))[1]["at"]
+    assert off.date().day == 10 and off.hour == 7
+    # an off time after midnight belongs to the evening before
+    s4 = {**s, "on": {"at": "time", "time": "18:00"}, "off": {"at": "time", "time": "01:00"}}
+    assert sc.plan(s4, at(2026, 12, 10, 0, 30))[0]["on"]
+    # the hub timer: next on and off in Shanghai time (EST + 13 h): sunset ~16:40 -> 05:40, 23:00 -> 12:00
+    store.config["schedules"] = {"roofline": s}
+    t = sc.wanted_timers(at(2026, 12, 9, 20, 0))[MACS[0]]
+    assert t[0] == 1 and t[1] == 5 and 38 <= t[2] <= 42 and t[3:] == bytes([1, 12, 0]), t.hex()
+    # in summer Toronto is EDT (+12 h to Shanghai)
+    s5 = {**s, "on": {"at": "time", "time": "20:00"}}
+    store.config["schedules"] = {"roofline": s5}
+    assert sc.wanted_timers(at(2026, 7, 1, 12, 0))[MACS[0]] == bytes([1, 8, 0, 1, 11, 0])
+    # bad input
+    for bad in ({"on": {"at": "noon"}, "off": {"at": "time", "time": "23:00"}},
+                {"on": {"at": "time", "time": "25:00"}, "off": {"at": "time", "time": "23:00"}},
+                {"on": {"at": "sunset"}, "off": {"at": "after", "hours": 30}},
+                {"on": {"at": "sunset"}, "off": {"at": "time", "time": "23:00"}, "look": {"program": 99}}):
+        try:
+            SC.check_schedule(bad, programs, store)
+            raise AssertionError(f"accepted {bad}")
+        except ValueError:
+            pass
+    assert SC.holiday_date("easter-7", 2027).isoformat() == "2027-03-21"
+    assert SC.thanksgiving(2026).isoformat() == "2026-10-12"
+
+
+async def wait_for(cond, timeout=5.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        await asyncio.sleep(0.05)
+    raise AssertionError("timed out waiting")
+
+
+async def test_service():
+    C.READBACK_DELAY = 0.2
+    udp, port = 25987, 28080
+    hub = FakeHub(udp, port, online=(1, 1, 0))
+    await hub.start()
+    link = HubLink("127.0.0.1", listen_port=port, announce_to=("127.0.0.1", udp), announce_ip="127.0.0.1", send_gap=0.02)
+    data = tempfile.mkdtemp()
+    store = Store(data)
+    ctl = Controller(link, store, CATALOGUE)
+    sched = Scheduler(ctl, store, link)
+    run = asyncio.create_task(link.run())
+    client = TestClient(TestServer(make_app(ctl, CATALOGUE, ROOT / "web", sched)))
+    await client.start_server()
+    try:
+        # connects, handshakes, learns the strings and reads their state
+        await wait_for(lambda: link.connected and len(ctl.state) == 2)
+        assert hub.texts[:2] == ["ble?", "getWifiVersion"] and "synT" in hub.texts
+        assert abs(hub.synced - time.time()) < 5
+        st = await (await client.get("/api/state")).json()
+        assert st["hub"]["connected"] and st["hub"]["firmware"] == "V22.05.03"
+        assert [s["name"] for s in st["strings"]] == ["String 1", "String 2", "String 3"]
+        assert st["strings"][0]["program"] == 10 and not st["strings"][2]["online"]
+
+        # zones: only online strings in the zone get the command
+        store.config["zones"] = [{"id": "roofline", "name": "Roofline", "strings": [MACS[1], MACS[0]]},
+                                 {"id": "peak", "name": "Peak", "strings": [MACS[2]]}]
+        r = await client.post("/api/zones/roofline/look", json={"program": 13, "mode": "chasing", "speed": 9})
+        assert r.status == 200, await r.text()
+        macs, op = hub.frames[-1]
+        assert sorted(macs) == sorted(MACS[:2]) and op[:4] == bytes([0xCF, 13, 1, 9])
+        await wait_for(lambda: ctl.state[MACS[0]]["program"] == 13 and not ctl.expect)
+        assert ctl.state[MACS[0]]["mode"] == "chasing" and ctl.state[MACS[0]]["warning"] is None
+
+        # a theme keeps the zone's current style and speed when none is given
+        await client.post("/api/zones/all/look", json={"program": 18})
+        assert hub.frames[-1][1][:4] == bytes([0xCF, 18, 1, 9])
+        # shows use C4
+        await client.post("/api/zones/all/look", json={"program": 2})
+        assert hub.frames[-1][1][:2] == bytes([0xC4, 2])
+        # a show with a speed (saved looks, schedules): C4, then the speed
+        ops, expect, _ = ctl.look_ops({"program": 3, "speed": 8})
+        assert ops == [P.show(3), P.speed(8)] and expect == {"program": 3, "speed": 8}
+
+        # the peak is offline: a clear error, nothing sent
+        n = len(hub.frames)
+        r = await client.post("/api/zones/peak/power", json={"on": False})
+        assert r.status == 409 and "online" in (await r.json())["error"] and len(hub.frames) == n
+
+        # a dragged slider: many values, few frames, the last one wins
+        await asyncio.gather(*[client.post("/api/zones/roofline/brightness", json={"pct": v}) for v in range(20, 81, 2)])
+        sent = [op[1] for _, op in hub.frames[n:] if op[0] == 0xBF]
+        assert sent[-1] == 80 and len(sent) < 10, sent
+        await wait_for(lambda: ctl.state[MACS[0]]["brightness"] == 80)
+
+        # a string that ignores the change gets a warning
+        hub.strings[MACS[1]]["brightness"] = 80
+        await client.post("/api/zones/roofline/power", json={"on": False})
+        hub.strings[MACS[1]]["power"] = 1                     # string 2 "didn't take it"
+        await wait_for(lambda: MACS[1] in ctl.state and ctl.state[MACS[1]].get("power") is not None and not ctl.expect)
+        assert ctl.state[MACS[1]]["warning"] and not ctl.state[MACS[0]]["warning"]
+
+        # brightness never goes to a string that's off (it would switch it on)
+        await client.post("/api/zones/all/power", json={"on": False})
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[0]]["power"])
+        n = len(hub.frames)
+        for path, b in (("brightness", {"pct": 50}), ("speed", {"speed": 3}), ("style", {"mode": "steady"})):
+            r = await client.post(f"/api/zones/roofline/{path}", json=b)
+            assert r.status == 409 and "off" in (await r.json())["error"], path
+        assert len(hub.frames) == n and not hub.strings[MACS[0]]["power"]
+        await client.post("/api/zones/all/power", json={"on": True})
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"])
+
+        # custom pattern: A0 + style + speed, palette remembered
+        await client.post("/api/zones/roofline/pattern", json={"colours": ["ff0000", "#00FF00"], "mode": "chasing", "speed": 4})
+        ops = [op for _, op in hub.frames[-3:]]
+        assert ops[0][0] == 0xA0 and len(ops[0]) == 73 and ops[1] == bytes([0xCD, 1]) and ops[2] == bytes([0xCE, 4])
+        await wait_for(lambda: ctl.state[MACS[0]]["program"] == 45 and not ctl.expect)
+        s0 = (await (await client.get("/api/state")).json())["strings"][0]
+        assert s0["palette"][:3] == ["ff0000", "00ff00", "000000"]
+        # live editing: once the strings show the style and speed, only the colours (A0) go
+        n = len(hub.frames)
+        await client.post("/api/zones/roofline/pattern", json={"colours": ["0000ff"] * 24, "mode": "chasing", "speed": 4, "live": True})
+        assert [op[0] for _, op in hub.frames[n:]] == [0xA0], hub.frames[n:]
+        n = len(hub.frames)
+        await client.post("/api/zones/roofline/pattern", json={"colours": ["0000ff"] * 24, "mode": "glimmer", "speed": 4, "live": True})
+        assert [op[0] for _, op in hub.frames[n:]] == [0xA0, 0xCD, 0xCE]
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["mode"] == "glimmer")
+        # a pattern switches on strings that are off, first
+        await client.post("/api/zones/roofline/power", json={"on": False})
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[0]]["power"])
+        n = len(hub.frames)
+        await client.post("/api/zones/roofline/pattern", json={"colours": ["ffffff"] * 24, "mode": "glimmer", "speed": 4, "live": True})
+        assert [op[0] for _, op in hub.frames[n:]] == [0xBD, 0xA0], hub.frames[n:]
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"])
+        for bad in ({"colours": ["red"]}, {"colours": []}, {"colours": ["ff0000"] * 25}, {"colours": ["ff0000"], "mode": "wobble"}):
+            assert (await client.post("/api/zones/roofline/pattern", json=bad)).status == 400, bad
+
+        # saved patterns: add, rename, play, and they show on the page
+        r = await client.post("/api/patterns", json={"name": "Candy cane", "colours": ["ff0000", "ffffff"] * 12, "mode": "chasing", "speed": 6})
+        assert r.status == 200, await r.text()
+        cane = (await r.json())["pattern"]
+        assert cane["id"] == "candy-cane" and len(cane["colours"]) == 24
+        assert (await client.post("/api/patterns", json={"colours": ["ff0000"]})).status == 400        # no name
+        r = await client.put("/api/patterns/candy-cane", json={**cane, "name": "Candy cane 2", "speed": 3})
+        assert r.status == 200 and store.pattern("candy-cane")["speed"] == 3
+        assert (await client.put("/api/patterns/nope", json=cane)).status == 400
+        assert (await (await client.get("/api/state")).json())["patterns"][0]["name"] == "Candy cane 2"
+        n = len(hub.frames)
+        r = await client.post("/api/patterns/candy-cane/play", json={"zone": "roofline"})
+        assert r.status == 200, await r.text()
+        assert [op for _, op in hub.frames[n:]][1:] == [bytes([0xCD, 1]), bytes([0xCE, 3])]
+        assert hub.frames[n][1][1:4] == bytes.fromhex("ff0000") and hub.frames[n][1][4:7] == bytes.fromhex("ffffff")
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["mode"] == "chasing")
+        assert (await client.post("/api/patterns/nope/play", json={})).status == 409
+
+        # favourites, in the order starred
+        await client.post("/api/favourites", json={"program": 13, "on": True})
+        await client.post("/api/favourites", json={"program": 2, "on": True})
+        await client.post("/api/favourites", json={"program": 13, "on": False})
+        assert (await (await client.get("/api/state")).json())["favourites"] == [2]
+
+        # save what's on now, change it, play the saved look back
+        await client.post("/api/zones/all/look", json={"program": 13, "mode": "glimmer", "speed": 7})
+        await wait_for(lambda: ctl.state[MACS[0]]["program"] == 13 and not ctl.expect)
+        r = await client.post("/api/looks", json={"name": "Red glimmer"})
+        saved = (await r.json())["look"]
+        assert saved["id"] == "red-glimmer" and set(saved["strings"]) == set(MACS[:2])
+        assert saved["strings"][MACS[0]]["program"] == 13 and saved["strings"][MACS[0]]["mode"] == "glimmer"
+        await client.post("/api/zones/all/look", json={"program": 18})
+        await wait_for(lambda: ctl.state[MACS[0]]["program"] == 18 and not ctl.expect)
+        r = await client.post("/api/looks/red-glimmer/play", json={})
+        assert r.status == 200, await r.text()
+        await wait_for(lambda: ctl.state[MACS[0]]["program"] == 13 and not ctl.expect)
+        assert ctl.state[MACS[0]]["mode"] == "glimmer" and ctl.state[MACS[0]]["speed"] == 7
+        # a saved look with a string off: that string goes off, the other plays its look
+        await client.post("/api/zones/all/power", json={"on": True})
+        await wait_for(lambda: not ctl.expect)
+        hub.strings[MACS[1]]["power"] = 0
+        await ctl.refresh()
+        await client.post("/api/looks", json={"name": "Half"})
+        await client.post("/api/zones/all/power", json={"on": True})
+        await client.post("/api/zones/all/look", json={"program": 18})
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[1]]["power"] and ctl.state[MACS[1]]["program"] == 18)
+        r = await client.post("/api/looks/half/play", json={})
+        assert r.status == 200, await r.text()
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[1]]["power"] and ctl.state[MACS[0]]["program"] == 13)
+        assert ctl.state[MACS[0]]["power"]
+        assert (await client.delete("/api/looks/half")).status == 200
+
+        # a schedule: on an hour ago, off in an hour -> the zone comes on with its look, the hub timer follows
+        now = sched.now()
+        hm = lambda d: (now + d).strftime("%H:%M")
+        from datetime import timedelta
+        await client.post("/api/zones/all/power", json={"on": False})
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[0]]["power"])
+        plan = {"enabled": True, "on": {"at": "time", "time": hm(timedelta(hours=-1))},
+                "off": {"at": "time", "time": hm(timedelta(hours=1))}, "look": {"program": 35, "mode": "steady"},
+                "brightness": 60, "holidays": False}
+        r = await client.put("/api/schedules/roofline", json=plan)
+        assert r.status == 200, await r.text()
+        await sched.tick()
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"] and ctl.state[MACS[0]]["program"] == 35)
+        assert ctl.state[MACS[1]]["brightness"] == 60 and ctl.state[MACS[0]]["mode"] == "steady"
+        t = hub.timers[MACS[0]]
+        assert t[0] == 1 and t[3] == 1, t.hex()                      # written, enabled
+        assert hub.timers[MACS[2]][0] == 0                           # the offline peak isn't touched
+        st = await (await client.get("/api/state")).json()
+        assert st["schedule_status"]["roofline"]["on"] and st["hub_timer"]["timers"][MACS[0]]["enabled"]
+        # the tick doesn't repeat itself: switching off by hand holds
+        await client.post("/api/zones/roofline/power", json={"on": False})
+        await wait_for(lambda: not ctl.expect and not ctl.state[MACS[0]]["power"])
+        await sched.tick()
+        await asyncio.sleep(0.4)
+        assert not ctl.state[MACS[0]]["power"]
+        # ...until "back to the schedule"
+        assert (await client.post("/api/zones/roofline/resume")).status == 200
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["power"])
+        # one schedule per string; a look a schedule uses can't be deleted
+        r = await client.put("/api/schedules/all", json={**plan, "look": None})
+        assert r.status == 409 and "already" in (await r.json())["error"]
+        r = await client.put("/api/schedules/roofline", json={**plan, "look": {"saved": "red-glimmer"}})
+        assert r.status == 200
+        assert (await client.delete("/api/looks/red-glimmer")).status == 409
+        assert (await client.put("/api/schedules/roofline", json={**plan, "off": {"at": "after", "hours": 99}})).status == 400
+        # switching the schedule off: the hub timer is switched off too, its times kept
+        await client.put("/api/schedules/roofline", json={**plan, "enabled": False})
+        await sched.tick()
+        await wait_for(lambda: hub.timers[MACS[0]][0] == 0 and hub.timers[MACS[0]][3] == 0)
+        assert hub.timers[MACS[0]][1:3] == t[1:3]
+        assert (await client.delete("/api/looks/red-glimmer")).status == 200
+        # a schedule can play a pattern, which then can't be deleted
+        await client.put("/api/schedules/roofline", json={**plan, "look": {"pattern": "candy-cane", "mode": "steady"}})
+        await client.post("/api/zones/roofline/resume")
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[0]]["mode"] == "steady" and ctl.state[MACS[0]]["program"] == 45)
+        assert store.state["palettes"][MACS[0]][:2] == ["ff0000", "ffffff"]
+        r = await client.delete("/api/patterns/candy-cane")
+        assert r.status == 409 and "Roofline" in (await r.json())["error"]
+        assert (await client.put("/api/schedules/roofline", json={**plan, "look": {"pattern": "nope"}})).status == 400
+        await client.put("/api/schedules/roofline", json={**plan, "enabled": False})
+        assert (await client.delete("/api/patterns/candy-cane")).status == 200 and not store.config["patterns"]
+        # holidays and location
+        r = await client.put("/api/holidays", json=[{"name": "Diwali", "from": "11-01", "to": "11-08", "look": {"program": 12}}])
+        assert r.status == 200 and store.config["holidays"][0]["id"] == "diwali"
+        assert (await client.put("/api/holidays", json=[{"name": "X", "from": "soon", "to": "11-08"}])).status == 400
+        assert (await client.put("/api/location", json={"lat": 43.7, "lon": -79.4, "name": "Home"})).status == 200
+        assert (await (await client.get("/api/state")).json())["location"]["name"] == "Home"
+
+        # live events reach the page
+        resp = await client.get("/api/events")
+        first = await asyncio.wait_for(resp.content.readline(), 2)
+        assert first.startswith(b"data: ")
+        await resp.content.readline()
+        await client.post("/api/zones/all/power", json={"on": True})
+        line = await asyncio.wait_for(resp.content.readline(), 3)
+        assert line.startswith(b"data: ") and json.loads(line[6:])["strings"][0]["pending"] in (True, False)
+        resp.close()
+
+        # the NOMA app grabs the hub: we lose it, announce again and come back
+        hub.drop()
+        await wait_for(lambda: not link.connected, 3)
+        r = await client.post("/api/zones/all/power", json={"on": True})
+        assert r.status == 409
+        await wait_for(lambda: link.connected and hub.connections == 2, 8)
+
+        # pause for the NOMA app: we let go and stop announcing
+        await client.post("/api/hub/pause", json={"paused": True})
+        await wait_for(lambda: not link.connected, 3)
+        await asyncio.sleep(2)
+        assert hub.connections == 2
+        await client.post("/api/hub/pause", json={"paused": False})
+        await wait_for(lambda: link.connected and hub.connections == 3, 8)
+
+        # bad input
+        assert (await client.post("/api/zones/nope/power", json={"on": True})).status == 409
+        assert (await client.post("/api/zones/all/look", json={"program": 99})).status == 409
+        assert (await client.post("/api/zones/all/style", json={"mode": "wobble"})).status == 400
+
+        # the page is served
+        assert (await client.get("/")).status == 200
+    finally:
+        await client.close()
+        run.cancel()
+        hub.drop()
+        hub.transport.close()
+
+
+if __name__ == "__main__":
+    test_frames()
+    test_parser_on_captures()
+    test_schedule_plan()
+    asyncio.run(test_service())
+    print("all tests passed")

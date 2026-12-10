@@ -1,0 +1,18 @@
+# Python and local environments
+__pycache__/
+*.pyc
+.venv/
+
+# Your settings and state: never commit
+.env
+data/
+data-dev/
+CLAUDE.local.md
+
+# Logs from the tools
+relay.log
+tools/rate-test-*.log
+captures/
+
+# macOS
+.DS_Store
