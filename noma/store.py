@@ -4,6 +4,10 @@ import os
 import tempfile
 from pathlib import Path
 
+
+class ZoneError(Exception):
+    """Something the page asked for that can't be done as things stand (shown to the user as is)."""
+
 DEFAULT_CONFIG = {
     "strings": [],      # [{"mac": "a4:c1:38:..", "name": "Middle roof"}], in ble? order
     "zones": [],        # [{"id": "roofline", "name": "Roofline", "strings": [mac, ...]}]; "all" is implicit
@@ -72,6 +76,99 @@ class Store:
             if z["id"] == zid:
                 return z
         return None
+
+    def string(self, mac):
+        for s in self.config["strings"]:
+            if s["mac"] == mac:
+                return s
+        raise ZoneError(f"no string {mac}")
+
+    def rename_string(self, mac, name):
+        name = str(name or "").strip()[:30]
+        if not name:
+            raise ValueError("the string needs a name")
+        self.string(mac)["name"] = name
+        self.save_config()
+
+    def forget_string(self, mac):
+        """Drop a string the hub no longer has (from the strings, the zones and the house picture)."""
+        self.string(mac)
+        self.config["strings"] = [s for s in self.config["strings"] if s["mac"] != mac]
+        for z in self.config["zones"]:
+            z["strings"] = [m for m in z["strings"] if m != mac]
+        self.config.get("layout", {}).pop(mac, None)
+        self.save_config()
+
+    LAYOUT_W, LAYOUT_H, LAYOUT_MAX_POINTS = 300, 120, 24
+
+    def set_layout(self, layout):
+        """Replace the house picture: {mac: [[x, y], ...]}, bulb 1 first, inside 300 x 120. Strings left out are
+        drawn in a default place."""
+        known = {s["mac"] for s in self.config["strings"]}
+        out = {}
+        for mac, pts in dict(layout).items():
+            if mac not in known:
+                raise ValueError(f"no string {mac}")
+            pts = [[round(float(x), 1), round(float(y), 1)] for x, y in pts]
+            if not 2 <= len(pts) <= self.LAYOUT_MAX_POINTS:
+                raise ValueError(f"a string is drawn with 2 to {self.LAYOUT_MAX_POINTS} points")
+            if not all(0 <= x <= self.LAYOUT_W and 0 <= y <= self.LAYOUT_H for x, y in pts):
+                raise ValueError(f"points must be inside {self.LAYOUT_W} x {self.LAYOUT_H}")
+            if all(p == pts[0] for p in pts):
+                raise ValueError("a string can't be drawn as a single dot")
+            out[mac] = pts
+        self.config["layout"] = out
+        self.save_config()
+        return out
+
+    def _schedule_clash(self, zid, macs):
+        """The name of another zone with a schedule on that shares strings with macs, if zone zid has one on."""
+        scheds = self.config.get("schedules", {})
+        if not (scheds.get(zid) or {}).get("enabled"):
+            return None
+        for other, s in scheds.items():
+            oz = self.zone(other)
+            if other != zid and s.get("enabled") and oz and set(macs) & set(oz["strings"]):
+                return oz["name"]
+        return None
+
+    def save_zone(self, zid, name, macs):
+        """Update zone zid (its id stays, so its schedule does too), or add a new one when zid is None."""
+        name = str(name or "").strip()[:30]
+        if not name:
+            raise ValueError("the zone needs a name")
+        known = [s["mac"] for s in self.config["strings"]]
+        macs = [m for m in known if m in set(macs)]          # in string order, unknown ones dropped
+        if not macs:
+            raise ValueError("pick at least one string for the zone")
+        if zid == "all":
+            raise ZoneError("“All” is always every string")
+        z = next((x for x in self.config["zones"] if x["id"] == zid), None) if zid else None
+        if zid and not z:
+            raise ZoneError(f"no zone {zid!r}")
+        if z:
+            clash = self._schedule_clash(zid, macs)
+            if clash:
+                raise ZoneError(f"{clash} has a schedule for some of these strings, and so does this zone. "
+                                "A string can only follow one schedule: turn one of them off first.")
+            z.update(name=name, strings=macs)
+        else:
+            z = {"id": self._new_id(name, self.zones(), "zone"), "name": name, "strings": macs}
+            self.config["zones"].append(z)
+        self.save_config()
+        return z
+
+    def delete_zone(self, zid):
+        """Delete a zone and its schedule."""
+        if zid == "all":
+            raise ZoneError("“All” can't be deleted")
+        if not any(z["id"] == zid for z in self.config["zones"]):
+            raise ZoneError(f"no zone {zid!r}")
+        self.config["zones"] = [z for z in self.config["zones"] if z["id"] != zid]
+        self.config.get("schedules", {}).pop(zid, None)
+        self.state.get("applied", {}).pop(zid, None)
+        self.save_config()
+        self.save_state()
 
     def remember_palette(self, mac, colours):
         self.state["palettes"][mac] = colours

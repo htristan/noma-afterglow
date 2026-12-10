@@ -51,9 +51,10 @@ phone-friendly web app you can add to your home screen.
    ```
 4. Open `http://<that computer>:8090` on your phone, and add it to your home screen.
 
-Your strings show up by themselves as "String 1", "String 2" and so on, in the hub's order. To name them, group
-them into zones and draw them in the right places on the page's house picture, edit `data/config.json` (see
-`deploy/config.example.json`) and restart with `docker compose restart`.
+Your strings show up by themselves as "String 1", "String 2" and so on, in the hub's order. Name them and group
+them into zones in Setup › Strings: **Identify** blinks a string so you can tell which one it is, and while you edit
+a zone you can tap strings on the house picture to add or remove them. Under **House picture**, draw where each
+string hangs: drag its corners, tap the wire to add a corner, and flip it so bulb 1 is at the right end.
 
 ## Good to know
 

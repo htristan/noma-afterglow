@@ -332,6 +332,65 @@ async def test_service():
         assert (await client.put("/api/location", json={"lat": 43.7, "lon": -79.4, "name": "Home"})).status == 200
         assert (await (await client.get("/api/state")).json())["location"]["name"] == "Home"
 
+        # strings: rename, identify (blinks with power frames only, then leaves it as it was), forget
+        assert (await client.put(f"/api/strings/{MACS[0]}", json={"name": "Middle roof"})).status == 200
+        assert store.config["strings"][0]["name"] == "Middle roof"
+        assert (await client.put(f"/api/strings/{MACS[0]}", json={"name": "  "})).status == 400
+        assert (await client.put("/api/strings/a4:c1:38:00:00:00", json={"name": "X"})).status == 409
+        C.IDENTIFY_STEP = 0.05
+        was, n = hub.strings[MACS[0]]["power"], len(hub.frames)
+        assert (await client.post(f"/api/strings/{MACS[0]}/identify", json={})).status == 200
+        assert (await (await client.get("/api/state")).json())["strings"][0]["identifying"]
+        await wait_for(lambda: not ctl.identifying and not ctl.expect)
+        sent = [(m, op) for m, op in hub.frames[n:] if op[0] != 0xA6]
+        assert len(sent) == 2 * C.IDENTIFY_BLINKS and all(m == [MACS[0]] and op[0] == 0xBD for m, op in sent), sent
+        assert hub.strings[MACS[0]]["power"] == was and ctl.state[MACS[0]]["power"] == was
+        assert (await client.post(f"/api/strings/{MACS[2]}/identify", json={})).status == 409     # offline
+        gone = "a4:c1:38:99:99:99"
+        store.config["strings"].append({"mac": gone, "name": "Old"})
+        store.config["zones"][0]["strings"].append(gone)
+        store.config["layout"][gone] = [[0, 0], [10, 0]]
+        st = (await (await client.get("/api/state")).json())["strings"]
+        assert [s["paired"] for s in st] == [True, True, True, False]
+        assert (await client.delete(f"/api/strings/{MACS[0]}")).status == 409                     # the hub still has it
+        assert (await client.delete(f"/api/strings/{gone}")).status == 200
+        assert len(store.config["strings"]) == 3 and gone not in store.config["zones"][0]["strings"]
+        assert gone not in store.config["layout"]
+
+        # the house picture: replaced whole, checked
+        peak = [[292, 97], [222, 22], [152, 97]]
+        r = await client.put("/api/layout", json={"layout": {MACS[0]: [[290, 106], [154, 106]], MACS[2]: peak}})
+        assert r.status == 200 and store.config["layout"] == {MACS[0]: [[290, 106], [154, 106]], MACS[2]: peak}
+        assert (await (await client.get("/api/state")).json())["layout"][MACS[2]] == peak
+        for bad in ({"a4:c1:38:00:00:00": peak}, {MACS[0]: [[10, 10]]}, {MACS[0]: [[10, 10], [400, 10]]},
+                    {MACS[0]: [[10, 10], [10, -1]]}, {MACS[0]: [[5, 5], [5, 5]]}, {MACS[0]: [[1, 1]] * 25},
+                    {MACS[0]: [["a", 1], [2, 2]]}):
+            assert (await client.put("/api/layout", json={"layout": bad})).status == 400, bad
+        assert store.config["layout"][MACS[2]] == peak                                            # unchanged
+
+        # zones: add, rename (the id and schedule stay), one schedule per string, delete (its schedule too)
+        r = await client.post("/api/zones", json={"name": "Left side", "strings": [MACS[1], "nope"]})
+        assert r.status == 200 and (await r.json())["zone"] == {"id": "left-side", "name": "Left side", "strings": [MACS[1]]}
+        assert (await client.post("/api/zones", json={"name": "Empty", "strings": []})).status == 400
+        assert (await client.post("/api/zones", json={"name": "", "strings": [MACS[0]]})).status == 400
+        r = await client.post("/api/zones", json={"name": "All", "strings": [MACS[0]]})
+        assert (await r.json())["zone"]["id"] == "all-2"
+        assert (await client.delete("/api/zones/all-2")).status == 200
+        assert (await client.put("/api/zones/all", json={"name": "Everything", "strings": [MACS[0]]})).status == 409
+        assert (await client.delete("/api/zones/all")).status == 409
+        assert (await client.put("/api/zones/nope", json={"name": "X", "strings": [MACS[0]]})).status == 409
+        store.config["zones"] = [{"id": "roofline", "name": "Roofline", "strings": [MACS[1], MACS[0]]},
+                                 {"id": "peak", "name": "Peak", "strings": [MACS[2]]}]
+        assert (await client.put("/api/schedules/roofline", json={**plan, "look": None})).status == 200
+        assert (await client.put("/api/schedules/peak", json={**plan, "look": None})).status == 200
+        r = await client.put("/api/zones/peak", json={"name": "The peak", "strings": [MACS[2], MACS[0]]})
+        assert r.status == 409 and "one schedule" in (await r.json())["error"]
+        assert (await client.put("/api/zones/peak", json={"name": "The peak", "strings": [MACS[2]]})).status == 200
+        assert store.zone("peak")["name"] == "The peak" and store.config["schedules"]["peak"]["enabled"]
+        assert (await client.delete("/api/zones/peak")).status == 200
+        assert "peak" not in store.config["schedules"] and not store.zone("peak")
+        await client.put("/api/schedules/roofline", json={**plan, "look": None, "enabled": False})
+
         # live events reach the page
         resp = await client.get("/api/events")
         first = await asyncio.wait_for(resp.content.readline(), 2)
