@@ -7,10 +7,14 @@ your own network: no cloud, no account, and it keeps working whatever happens to
 > Tire. NOMA is a trademark of its owner, used here only to say which lights this works with.
 
 <p align="center">
-  <img src="docs/screenshots/now.png" width="24%" alt="Now: the house with each string's look, zones, power, brightness and style">
-  <img src="docs/screenshots/looks.png" width="24%" alt="Looks: themes with colour previews and favourites">
-  <img src="docs/screenshots/create.png" width="24%" alt="Create: painting a custom pattern bulb by bulb">
-  <img src="docs/screenshots/schedule.png" width="24%" alt="Schedule: on at sunset, off at a time, with a saved look">
+  <img src="docs/screenshots/now.png" width="30%" alt="Now: the house with each string's look, zones, power, brightness and style">
+  <img src="docs/screenshots/looks.png" width="30%" alt="Looks: themes with colour previews and favourites">
+  <img src="docs/screenshots/create.png" width="30%" alt="Create: painting a custom pattern bulb by bulb">
+</p>
+<p align="center">
+  <img src="docs/screenshots/schedule.png" width="30%" alt="Schedule: on at sunset, off at a time, with a saved look">
+  <img src="docs/screenshots/zones.png" width="30%" alt="Zones: picking a zone's strings, which light up on the house">
+  <img src="docs/screenshots/house.png" width="30%" alt="House picture: drawing where a string hangs by dragging its corners">
 </p>
 
 ## What it does
@@ -51,9 +55,10 @@ phone-friendly web app you can add to your home screen.
    ```
 4. Open `http://<that computer>:8090` on your phone, and add it to your home screen.
 
-Your strings show up by themselves as "String 1", "String 2" and so on, in the hub's order. To name them, group
-them into zones and draw them in the right places on the page's house picture, edit `data/config.json` (see
-`deploy/config.example.json`) and restart with `docker compose restart`.
+Your strings show up by themselves as "String 1", "String 2" and so on, in the hub's order. Name them and group
+them into zones in Setup › Strings: **Identify** blinks a string so you can tell which one it is, and while you edit
+a zone you can tap strings on the house picture to add or remove them. Under **House picture**, draw where each
+string hangs: drag its corners, tap the wire to add a corner, and flip it so bulb 1 is at the right end.
 
 ## Good to know
 

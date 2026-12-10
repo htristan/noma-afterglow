@@ -121,6 +121,59 @@ def make_app(controller, catalogue, web_dir, scheduler=None):
         await c.pattern(request.match_info["zid"], p["colours"], p["mode"], p["speed"], live=bool(b.get("live")))
         return ok()
 
+    # ---------- strings and zones ----------
+
+    def setup_changed():
+        if sched:
+            sched.wake()          # zones decide which strings a schedule and the hub timer act on
+        c.notify()
+
+    @routes.put("/api/strings/{mac}")
+    async def put_string(request):
+        c.store.rename_string(request.match_info["mac"], (await body(request))["name"])
+        c.notify()
+        return ok()
+
+    @routes.delete("/api/strings/{mac}")
+    async def forget_string(request):
+        mac = request.match_info["mac"]
+        if mac in dict(c.link.strings):
+            raise ZoneError("the hub still has this string; only strings it no longer reports can be forgotten")
+        c.store.forget_string(mac)
+        setup_changed()
+        return ok()
+
+    @routes.post("/api/strings/{mac}/identify")
+    async def identify(request):
+        c.identify(request.match_info["mac"])
+        return ok()
+
+    @routes.put("/api/layout")
+    async def put_layout(request):
+        c.store.set_layout((await body(request))["layout"])
+        c.notify()
+        return ok()
+
+    @routes.post("/api/zones")
+    async def add_zone(request):
+        b = await body(request)
+        z = c.store.save_zone(None, b["name"], list(b["strings"]))
+        setup_changed()
+        return web.json_response({"ok": True, "zone": z})
+
+    @routes.put("/api/zones/{zid}")
+    async def put_zone(request):
+        b = await body(request)
+        z = c.store.save_zone(request.match_info["zid"], b["name"], list(b["strings"]))
+        setup_changed()
+        return web.json_response({"ok": True, "zone": z})
+
+    @routes.delete("/api/zones/{zid}")
+    async def delete_zone(request):
+        c.store.delete_zone(request.match_info["zid"])
+        setup_changed()
+        return ok()
+
     # ---------- saved patterns ----------
 
     @routes.post("/api/patterns")

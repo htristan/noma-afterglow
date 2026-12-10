@@ -7,15 +7,14 @@ import re
 import time
 
 from . import protocol as P
+from .store import ZoneError  # noqa: F401  (raised here, and imported from here by the web API and scheduler)
 
 log = logging.getLogger("noma.controller")
 
 READBACK_DELAY = 0.8      # seconds after the last change before reading the strings back
 REFRESH_EVERY = 60        # re-read every string this often, to catch the NOMA app or the hub timer
-
-
-class ZoneError(Exception):
-    pass
+IDENTIFY_BLINKS = 5       # Identify: switch the string off and on this many times...
+IDENTIFY_STEP = 1.2       # ...this many seconds apart (the hub manages about one change a second)
 
 
 class Controller:
@@ -32,6 +31,7 @@ class Controller:
         self._readback_task = None
         self.diy = {}                 # mac -> (mode, speed) of the custom pattern we last sent it in full
         self.extras = []              # callables adding to what the page sees (the scheduler's status)
+        self.identifying = {}         # mac -> the task blinking it
         link.on_connect = self.on_connect
         link.on_message = self.on_message
         link.on_change = self.notify
@@ -293,6 +293,36 @@ class Controller:
             raise ZoneError(f"no pattern {pid!r}")
         await self.pattern(zid, p["colours"], p["mode"], p["speed"])
 
+    # ---------- identify ----------
+
+    def identify(self, mac):
+        """Blink a string off and on for a few seconds so you can see which one it is, then leave it as it was.
+        Only power frames, so the look stays: a string switched back on shows what it had."""
+        self.store.string(mac)
+        if not self.link.connected:
+            raise ZoneError("the hub isn't connected")
+        if not dict(self.link.strings).get(mac):
+            raise ZoneError("that string is offline")
+        if mac in self.identifying:
+            return
+        was_on = bool(self._is_on(mac))
+        self.identifying[mac] = asyncio.create_task(self._blink(mac, was_on))
+        self.notify()
+
+    async def _blink(self, mac, was_on):
+        try:
+            for _ in range(IDENTIFY_BLINKS):
+                for on in (not was_on, was_on):
+                    await self.link.send(P.send_light([mac], P.power(on)))
+                    await asyncio.sleep(IDENTIFY_STEP)
+            self.expect.setdefault(mac, {})["power"] = was_on
+            self._readback([mac])
+        except ConnectionError:
+            pass
+        finally:
+            self.identifying.pop(mac, None)
+            self.notify()
+
     def _readback(self, macs):
         self._readback_macs.update(macs)
         if self._readback_task:
@@ -320,6 +350,7 @@ class Controller:
             st = self.state.get(mac, {})
             strings.append({
                 "number": i + 1, "mac": mac, "name": s["name"], "online": bool(online.get(mac)),
+                "paired": mac in online, "identifying": mac in self.identifying,
                 "pending": mac in self.expect, **st,
                 "palette": self.store.state["palettes"].get(mac) if st.get("program", 0) >= P.FIRST_DIY else None,
             })

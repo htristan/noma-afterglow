@@ -40,6 +40,8 @@ h2 { font-size:13px; margin:18px 4px 8px; color:var(--muted); font-weight:600; t
 .house svg { display:block; width:100%; height:auto; overflow:visible; }
 .house .wirel { fill:none; stroke:var(--line); stroke-width:.8; stroke-linecap:round; stroke-linejoin:round; }
 .house .sock { fill:#4a5566; }
+.house .hit { fill:none; stroke:transparent; stroke-width:14; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+.house.picking .hit { pointer-events:stroke; cursor:pointer; }
 .nowline { display:flex; justify-content:space-between; gap:12px; font-size:13px; color:var(--muted); margin:0 2px; }
 .nowline b { color:var(--text); font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .chips { display:flex; gap:8px; margin:12px 0 4px; overflow-x:auto; scrollbar-width:none; }
@@ -64,6 +66,24 @@ input[type=range] { width:100%; accent-color:var(--accent); height:28px; }
 .seg button.on { background:var(--card); color:var(--text); font-weight:600; box-shadow:0 1px 2px #0006; }
 .strings .s { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:14px; }
 .strings .s:first-child { border-top:0; }
+.strings .s.tall { align-items:center; padding:10px 0; }
+.strings .acts { display:flex; align-items:center; gap:12px; flex:none; }
+.btn.sm { padding:6px 11px; font-size:13px; }
+.chips.wrap { flex-wrap:wrap; overflow:visible; margin:0; }
+.zed { padding:10px 0 12px; border-top:1px solid var(--line); }
+.zed:first-child { border-top:0; padding-top:0; }
+/* The house picture editor: drag corners, tap a wire to add one */
+#l-svg { display:block; width:100%; height:auto; margin:12px 0 8px; touch-action:none; user-select:none; -webkit-user-select:none; overflow:visible; }
+#l-svg .frame { fill:url(#lgrid); stroke:var(--line); stroke-width:.5; stroke-dasharray:2 2; }
+#l-svg .w { fill:none; stroke:#4a5566; stroke-width:1; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+#l-svg .w.on { stroke:var(--accent); stroke-width:1.3; }
+#l-svg .hitw { fill:none; stroke:transparent; stroke-width:12; stroke-linecap:round; cursor:pointer; }
+#l-svg .b { fill:#5b6677; pointer-events:none; } #l-svg .b.on { fill:#ffd48c; }
+#l-svg .h { fill:var(--bg); stroke:var(--accent); stroke-width:1.2; pointer-events:none; } #l-svg .h.sel { fill:var(--accent); }
+#l-svg .hh { fill:transparent; cursor:grab; }
+#l-svg .one { fill:var(--accent); font-size:7px; font-weight:800; text-anchor:middle; pointer-events:none; }
+#l-svg .nm { fill:var(--muted); font-size:6px; text-anchor:middle; pointer-events:none; }
+.btns { display:flex; gap:8px; flex-wrap:wrap; }
 .warn { color:var(--bad); }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
 .look { background:var(--card); border:1px solid var(--line); border-radius:var(--r-sm); padding:12px 12px 10px; text-align:left;
@@ -263,9 +283,12 @@ dt { color:var(--muted); } dd { margin:0; word-break:break-all; }
     <div id="sec-strings" class="sec" hidden>
       <h2>Strings</h2>
       <div class="card strings" id="setup-strings"></div>
+      <p class="hint">Identify blinks a string off and on for a few seconds so you can spot it, then leaves it as it was. Numbers are the order the hub lists the strings in. New strings are paired with the NOMA app (Hub › Pause for the NOMA app).</p>
       <h2>Zones</h2>
       <div class="card strings" id="setup-zones"></div>
-      <p class="small" style="margin:10px 4px">Names, zones and the house picture are set in <code>data/config.json</code> for now.</p>
+      <p class="hint">A zone is a group of strings you control together, with its own schedule.</p>
+      <h2>House picture</h2>
+      <div class="card" id="layout"></div>
     </div>
   </section>
 </main>
@@ -421,7 +444,7 @@ function pathPoints(pts, n) {
 const C9 = "M-1.6 3.3C-1.6 2.3-.9 1.9 0 1.9S1.6 2.3 1.6 3.3C1.6 4.9.7 6.9 0 6.9S-1.6 4.9-1.6 3.3Z";
 let houseKey = "", bulbEls = [];
 function buildHouse() {
-  const key = JSON.stringify([S.strings.map(s => s.mac), S.layout]);
+  const key = JSON.stringify([S.strings.map(s => s.mac), layoutNow()]);
   if (key === houseKey) return;
   houseKey = key;
   const svg = $("house"), ns = "http://www.w3.org/2000/svg";
@@ -430,7 +453,7 @@ function buildHouse() {
   const wires = el("g", {}, svg), glows = el("g", {filter: "url(#glow)"}, svg), bodies = el("g", {}, svg);
   bulbEls = [];
   S.strings.forEach((s, si) => {
-    const path = S.layout[s.mac] || [[290, 20 + si * 34], [10, 20 + si * 34]];
+    const path = layoutNow()[s.mac] || defaultPath(si);
     el("polyline", {class: "wirel", points: path.map(p => p.join(",")).join(" ")}, wires);
     const els = pathPoints(path, BULBS).map(({x, y, nx, ny}) => {
       const tf = `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${(Math.atan2(ny, nx) * 180 / Math.PI - 90).toFixed(1)}) scale(1.35)`;
@@ -440,6 +463,10 @@ function buildHouse() {
       return {glow, body: el("path", {d: C9}, g), last: ""};
     });
     bulbEls.push({mac: s.mac, els});
+  });
+  S.strings.forEach((s, si) => {      // wide invisible lines on top, for tapping a string (the zone editor)
+    const path = layoutNow()[s.mac] || defaultPath(si);
+    el("polyline", {class: "hit", points: path.map(p => p.join(",")).join(" "), "data-hit": s.mac}, svg);
   });
 }
 
@@ -465,7 +492,8 @@ function setBulb(b, fill, glowOp, op, stroke) {
 
 function animateHouse() {
   if (S) {
-    const t = (performance.now() - t0) / 1000, inZone = new Set(zone().strings);
+    const t = (performance.now() - t0) / 1000, ident = S.strings.filter(s => s.identifying).map(s => s.mac);
+    const inZone = new Set(ident.length ? ident : zed ? zed.strings : zone().strings);
     for (const {mac, els} of bulbEls) {
       const s = strOf(mac), br = s && s.brightness ? s.brightness / 100 : 1, other = inZone.has(mac) ? 1 : 0.4;
       els.forEach((b, i) => {
@@ -512,6 +540,8 @@ function render() {
   banner.hidden = h.connected;
   banner.textContent = h.paused ? "Paused for the NOMA app. Turn the pause off in Setup to take the lights back."
     : "Reconnecting to the hub… If the NOMA app is open on a phone, it may have the hub.";
+  if (zed && (tab !== "setup" || sec !== "strings")) zed = null;
+  document.querySelector(".house").classList.toggle("picking", !!zed);
   buildHouse();
 
   $("zones").innerHTML = S.zones.map(z => `<button class="chip${z.id === zone().id ? " on" : ""}" data-zone="${esc(z.id)}">${esc(z.name)}</button>`).join("");
@@ -772,10 +802,229 @@ function renderSetup() {
       <label class="f"><span>Name</span><input type="text" id="loc-name" value="${esc(L.set ? L.name : "")}" placeholder="Home"></label>
       <div class="row"><span class="small">Two decimals is plenty (about 1 km).</span><span style="display:flex;gap:8px">${L.set ? '<button class="btn" id="loc-reset">Use the time zone</button>' : ""}<button class="btn primary" id="loc-save">Save</button></span></div>`;
   }
-  $("setup-strings").innerHTML = S.strings.map(s =>
-    `<div class="s"><span>${s.number}. ${esc(s.name)}</span><span class="small">${esc(s.mac)} · ${s.online ? "online" : '<span class="warn">offline</span>'}</span></div>`).join("");
-  $("setup-zones").innerHTML = S.zones.map(z =>
-    `<div class="s"><span>${esc(z.name)}</span><span class="small">${z.strings.map(m => esc((strOf(m) || {name: m}).name)).join(", ")}</span></div>`).join("");
+  renderStrings(); renderZones(); renderLayout();
+}
+
+// ---------- strings and zones ----------
+
+function renderStrings() {
+  $("setup-strings").innerHTML = S.strings.map(s => {
+    const state = !s.paired ? "no longer on the hub" : s.online ? "online" : '<span class="warn">offline</span>';
+    const act = !s.paired ? `<button class="btn sm" data-forget="${esc(s.mac)}">Forget</button>`
+      : s.identifying ? '<span class="small"><span class="spin"></span> Blinking…</span>'
+      : `<button class="btn sm" data-ident="${esc(s.mac)}"${s.online && S.hub.connected ? "" : " disabled"}>Identify</button>`;
+    return `<div class="s tall"><div><div>${s.number}. ${esc(s.name)}</div><div class="small">${esc(s.mac)} · ${state}</div></div>
+      <div class="acts"><button class="linkbtn" data-rename="${esc(s.mac)}">Rename</button>${act}</div></div>`;
+  }).join("") || '<div class="small">No strings yet. They appear once the hub connects.</div>';
+}
+
+// The zone being edited: {id (null for a new one), name, strings: [mac]}. Its strings light up on the house,
+// and tapping a string there adds or removes it.
+let zed = null, zonesKey = "";
+function renderZones(force) {
+  const key = JSON.stringify([S.zones, S.strings.map(s => [s.mac, s.name]), zed && [zed.id, zed.strings]]);
+  if (key === zonesKey && !force) return;
+  zonesKey = key;
+  const names = z => z.strings.map(m => esc((strOf(m) || {name: m}).name)).join(", ") || "no strings";
+  const form = () => `<div class="zed form">
+      <label class="f"><span>Name</span><input type="text" id="z-name" maxlength="30" value="${esc(zed.name)}" placeholder="Porch"></label>
+      <div class="f"><span>Strings <span class="small" style="font-weight:400">(or tap them on the house)</span></span>
+        <div class="chips wrap">${S.strings.map(s => `<button class="chip${zed.strings.includes(s.mac) ? " on" : ""}" data-zstr="${esc(s.mac)}">${esc(s.name)}</button>`).join("")}</div></div>
+      <div class="row"><span>${zed.id ? '<button class="btn" id="z-del">Delete</button>' : ""}</span>
+        <span style="display:flex;gap:8px"><button class="btn" id="z-cancel">Cancel</button><button class="btn primary" id="z-save">Save</button></span></div>
+    </div>`;
+  const rows = S.zones.map(z => zed && zed.id === z.id ? form()
+    : `<div class="s tall"><div><div>${esc(z.name)}</div><div class="small">${z.id === "all" ? "Every string, always" : names(z)}</div></div>
+       ${z.id === "all" ? "" : `<div class="acts"><button class="linkbtn" data-zedit="${esc(z.id)}">Edit</button></div>`}</div>`);
+  if (zed && !zed.id) rows.push(form());
+  $("setup-zones").innerHTML = rows.join("")
+    + (zed ? "" : '<div class="s" style="padding-top:12px"><button class="btn" id="z-add">Add a zone</button></div>');
+  if (zed && !zed.id && force) $("z-name").focus();
+}
+
+function openZone(z) {
+  zed = z ? {id: z.id, name: z.name, strings: [...z.strings]} : {id: null, name: "", strings: []};
+  render(); renderZones(true);
+}
+
+function pickString(mac) {
+  if (!zed) return;
+  zed.strings = zed.strings.includes(mac) ? zed.strings.filter(m => m !== mac) : [...zed.strings, mac];
+  const name = $("z-name");
+  if (name) zed.name = name.value;
+  renderZones(true);
+}
+
+async function saveZone() {
+  zed.name = $("z-name").value.trim();
+  if (!zed.name) { toast("Give the zone a name"); return; }
+  if (!zed.strings.length) { toast("Pick at least one string"); return; }
+  const r = await post(zed.id ? `/api/zones/${encodeURIComponent(zed.id)}` : "/api/zones", {name: zed.name, strings: zed.strings}, zed.id ? "PUT" : "POST");
+  if (!r) return;
+  toast(zed.id ? "Zone saved" : `Added “${zed.name}”`, true);
+  if (!zed.id && r.zone) zoneId = localStorage.zone = r.zone.id;
+  zed = null; render();
+}
+
+async function deleteZone() {
+  const z = S.zones.find(x => x.id === zed.id);
+  const sched = S.schedules && S.schedules[z.id];
+  if (!confirm(`Delete the zone “${z.name}”?${sched ? " Its schedule is deleted too." : ""} The strings and their lights stay as they are.`)) return;
+  if (await post(`/api/zones/${encodeURIComponent(z.id)}`, undefined, "DELETE")) { toast(`Deleted “${z.name}”`, true); zed = null; render(); }
+}
+
+// ---------- the house picture editor ----------
+
+// Each string is a line through a few corners in a 300 x 120 picture, bulb 1 first; the 24 bulbs are spread
+// evenly along it. While editing, the house at the top shows the drawing as it is, unsaved.
+const LW = 300, LH = 120, GRID = 2, MAX_PTS = 24;
+let led = null, ldrag = null;      // led: {paths: {mac: [[x, y]]}, mac (the string being drawn), sel (a corner), dirty}
+const defaultPath = si => [[290, 20 + si * 34], [10, 20 + si * 34]];
+function layoutNow() { return led && tab === "setup" && sec === "strings" ? led.paths : S.layout; }
+
+function renderLayout(force) {
+  const box = $("layout");
+  if (!led) {
+    box.innerHTML = `<div class="row"><div class="small">Draw where each string hangs, so the picture at the top looks like your house.</div>
+      <button class="btn" id="l-edit">Edit</button></div>`;
+    return;
+  }
+  if (!force && $("l-svg")) { drawLayout(); return; }
+  box.innerHTML = `<div class="chips wrap" id="l-strs"></div>
+    <svg id="l-svg" viewBox="-10 -12 320 146" role="img" aria-label="Drawing of the strings on the house"></svg>
+    <div class="row"><div class="btns"><button class="btn sm" id="l-flip">Flip bulb 1</button><button class="btn sm" id="l-del">Remove corner</button><button class="btn sm" id="l-straight">Straighten</button></div></div>
+    <p class="hint">Drag a corner to move it. Tap the wire to add a corner, for a peak or a bend. Bulb 1 is the end marked 1: it should be the right-hand end as you look from the street, or Flip it. Corners snap to each other, so strings meet and stay level.</p>
+    <div class="row" style="margin-top:12px"><span></span><span class="btns"><button class="btn" id="l-cancel">Cancel</button><button class="btn primary" id="l-save">Save</button></span></div>`;
+  const svg = $("l-svg");
+  svg.addEventListener("pointerdown", layoutDown);
+  svg.addEventListener("pointermove", layoutMove);
+  svg.addEventListener("pointerup", layoutUp);
+  svg.addEventListener("pointercancel", layoutUp);
+  drawLayout();
+}
+
+function drawLayout() {
+  const P = led.paths, sel = led.mac, f = n => n.toFixed(1);
+  S.strings.forEach((s, si) => { if (!P[s.mac]) P[s.mac] = defaultPath(si); });
+  let out = '<defs><pattern id="lgrid" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r=".55" fill="#4a5566"/></pattern></defs>'
+    + `<rect class="frame" x="0" y="0" width="${LW}" height="${LH}"/>`;
+  const order = [...S.strings.filter(s => s.mac !== sel), ...S.strings.filter(s => s.mac === sel)];   // the one being drawn on top
+  for (const s of order) {
+    const pts = P[s.mac], on = s.mac === sel, line = pts.map(p => p.join(",")).join(" ");
+    out += `<polyline class="w${on ? " on" : ""}" points="${line}"/>`;
+    out += pathPoints(pts, BULBS).map(b => `<circle class="b${on ? " on" : ""}" cx="${f(b.x + b.nx * 2.6)}" cy="${f(b.y + b.ny * 2.6)}" r="1.5"/>`).join("");
+    if (!on) {
+      out += `<polyline class="hitw" points="${line}" data-lpick="${esc(s.mac)}"/>`;
+      const mid = pathPoints(pts, 3)[1];
+      out += `<text class="nm" x="${f(mid.x)}" y="${f(mid.y - 3.5)}">${esc(s.name)}</text>`;
+      continue;
+    }
+    for (let i = 0; i < pts.length - 1; i++)
+      out += `<line class="hitw" x1="${pts[i][0]}" y1="${pts[i][1]}" x2="${pts[i + 1][0]}" y2="${pts[i + 1][1]}" data-seg="${i}"/>`;
+    const [a, b] = pts, d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+    out += `<text class="one" x="${f(a[0] + (a[0] - b[0]) / d * 8)}" y="${f(a[1] + (a[1] - b[1]) / d * 8 + 2.5)}">1</text>`;
+    out += pts.map((p, i) => `<circle class="h${i === led.sel ? " sel" : ""}" cx="${p[0]}" cy="${p[1]}" r="3.6"/>`
+      + `<circle class="hh" cx="${p[0]}" cy="${p[1]}" r="10" data-pt="${i}"/>`).join("");
+  }
+  $("l-svg").innerHTML = out;
+  $("l-strs").innerHTML = S.strings.map(s => `<button class="chip${s.mac === sel ? " on" : ""}" data-lstr="${esc(s.mac)}">${esc(s.name)}</button>`).join("");
+  const pts = P[sel];
+  $("l-del").disabled = led.sel == null || pts.length <= 2;
+  $("l-straight").disabled = pts.length <= 2;
+  buildHouse();
+}
+
+function svgAt(e) {
+  const svg = $("l-svg"), p = svg.createSVGPoint();
+  p.x = e.clientX; p.y = e.clientY;
+  return p.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+// Where a dragged corner lands: on another string's corner if it's close (so strings meet), else on the grid,
+// level with any corner at about the same height (so rooflines stay straight), inside the picture.
+function snap(x, y, mac, i) {
+  let best = null, bd = 6;
+  for (const [m, pts] of Object.entries(led.paths)) {
+    if (m === mac) continue;
+    for (const p of pts) { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = p; } }
+  }
+  if (best) return [...best];
+  x = Math.round(x / GRID) * GRID; y = Math.round(y / GRID) * GRID;
+  let by = null, dy = 3.5;
+  for (const [m, pts] of Object.entries(led.paths))
+    pts.forEach((p, j) => { if ((m !== mac || j !== i) && Math.abs(p[1] - y) < dy) { dy = Math.abs(p[1] - y); by = p[1]; } });
+  if (by !== null) y = by;
+  return [Math.max(0, Math.min(LW, x)), Math.max(0, Math.min(LH, y))];
+}
+
+function layoutDown(e) {
+  const t = e.target, pts = led.paths[led.mac];
+  if (t.dataset.lpick) { led.mac = t.dataset.lpick; led.sel = null; drawLayout(); return; }
+  if (t.dataset.pt !== undefined) ldrag = {i: +t.dataset.pt, moved: false, x: e.clientX, y: e.clientY};
+  else if (t.dataset.seg !== undefined) {
+    if (pts.length >= MAX_PTS) { toast(`A string can have at most ${MAX_PTS} corners`); return; }
+    const i = +t.dataset.seg + 1, p = svgAt(e);
+    pts.splice(i, 0, [p.x, p.y]);
+    pts[i] = snap(p.x, p.y, led.mac, i);
+    led.sel = i; led.dirty = true;
+    ldrag = {i, moved: true};
+  } else { led.sel = null; drawLayout(); return; }
+  $("l-svg").setPointerCapture(e.pointerId);
+  e.preventDefault();
+  drawLayout();
+}
+
+function layoutMove(e) {
+  if (!ldrag) return;
+  if (!ldrag.moved && Math.hypot(e.clientX - ldrag.x, e.clientY - ldrag.y) < 4) return;   // a tap, not a drag yet
+  ldrag.moved = true;
+  const p = svgAt(e);
+  led.paths[led.mac][ldrag.i] = snap(p.x, p.y, led.mac, ldrag.i);
+  led.sel = ldrag.i; led.dirty = true;
+  drawLayout();
+}
+
+function layoutUp() {
+  if (!ldrag) return;
+  led.sel = ldrag.i;
+  ldrag = null;
+  drawLayout();
+}
+
+function editLayout() {
+  led = {paths: {}, mac: (S.strings[0] || {}).mac, sel: null, dirty: false};
+  S.strings.forEach((s, si) => { led.paths[s.mac] = (S.layout[s.mac] || defaultPath(si)).map(p => [...p]); });
+  if (!led.mac) { led = null; toast("No strings yet"); return; }
+  render(); renderLayout(true);
+}
+
+function layoutButton(id) {
+  const pts = led.paths[led.mac];
+  if (id === "l-flip") { pts.reverse(); if (led.sel != null) led.sel = pts.length - 1 - led.sel; }
+  else if (id === "l-del") { if (led.sel == null || pts.length <= 2) return; pts.splice(led.sel, 1); led.sel = null; }
+  else if (id === "l-straight") { led.paths[led.mac] = [pts[0], pts[pts.length - 1]]; led.sel = null; }
+  led.dirty = true;
+  drawLayout();
+}
+
+async function saveLayout() {
+  if (await post("/api/layout", {layout: led.paths}, "PUT")) { led = null; toast("House picture saved", true); render(); }
+}
+
+function cancelLayout() {
+  if (led.dirty && !confirm("Drop your changes to the house picture?")) return;
+  led = null; render();
+}
+
+async function renameString(mac) {
+  const s = strOf(mac), name = s && prompt(`A name for string ${s.number}:`, s.name);
+  if (name && name.trim() && name.trim() !== s.name) post(`/api/strings/${encodeURIComponent(mac)}`, {name: name.trim()}, "PUT");
+}
+
+function forgetString(mac) {
+  const s = strOf(mac);
+  if (s && confirm(`Forget “${s.name}”? The hub no longer lists it. It's taken out of its zones and the house picture.`))
+    post(`/api/strings/${encodeURIComponent(mac)}`, undefined, "DELETE");
 }
 
 // ---------- the pattern editor ----------
@@ -984,9 +1233,25 @@ document.addEventListener("click", async e => {
     else if (card.dataset.saved) post(`/api/looks/${encodeURIComponent(card.dataset.saved)}/play`, {});
     return;
   }
+  const hit = t.closest("[data-hit]");
+  if (hit) { pickString(hit.dataset.hit); return; }
   const b = t.closest("button");
   if (!b) return;
-  if (b.dataset.zone) { zoneId = localStorage.zone = b.dataset.zone; render(); }
+  if (b.dataset.zstr) { pickString(b.dataset.zstr); }
+  else if (b.dataset.lstr) { led.mac = b.dataset.lstr; led.sel = null; drawLayout(); }
+  else if (b.id === "l-edit") { editLayout(); }
+  else if (["l-flip", "l-del", "l-straight"].includes(b.id)) { layoutButton(b.id); }
+  else if (b.id === "l-save") { b.disabled = true; await saveLayout(); if (led) b.disabled = false; }
+  else if (b.id === "l-cancel") { cancelLayout(); }
+  else if (b.dataset.zedit) { openZone(S.zones.find(z => z.id === b.dataset.zedit)); }
+  else if (b.id === "z-add") { openZone(null); }
+  else if (b.id === "z-cancel") { zed = null; render(); }
+  else if (b.id === "z-save") { b.disabled = true; await saveZone(); b.disabled = false; }
+  else if (b.id === "z-del") { await deleteZone(); }
+  else if (b.dataset.rename) { await renameString(b.dataset.rename); }
+  else if (b.dataset.ident) { b.disabled = true; post(`/api/strings/${encodeURIComponent(b.dataset.ident)}/identify`, {}); }
+  else if (b.dataset.forget) { forgetString(b.dataset.forget); }
+  else if (b.dataset.zone) { zoneId = localStorage.zone = b.dataset.zone; render(); }
   else if (b.dataset.tab) { tab = localStorage.tab = b.dataset.tab; render(); window.scrollTo(0, 0); }
   else if (b.dataset.cat) { cat = localStorage.cat = b.dataset.cat; renderLooks(); }
   else if (b.dataset.sec) { sec = localStorage.sec = b.dataset.sec; renderSetup(); }
@@ -1032,6 +1297,7 @@ document.addEventListener("input", e => {
     renderTonight();
   }
   if (t.closest("#hols")) { holsDirty = true; $("h-save").disabled = false; }
+  if (t.id === "z-name" && zed) zed.name = t.value;
   if (t.id === "ed-pick") {           // another colour: becomes the brush, and stays in the swatches
     const c = t.value.slice(1).toLowerCase();
     customs = [...customs.filter(x => x !== c), c].slice(-8); localStorage.customs = JSON.stringify(customs);
