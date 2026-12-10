@@ -1,7 +1,11 @@
 # The hub has to reach this container: it dials back to the address we broadcast, on TCP 8080.
 # Host networking is required for that (and for the UDP broadcast to reach the LAN).
+#
+# `docker compose up -d` pulls the published image. From a clone of the repo, `docker compose up -d --build` builds
+# it from the code here instead.
 services:
   noma-lights:
+    image: ghcr.io/htristan/noma-afterglow:latest
     build: .
     container_name: noma-lights
     network_mode: host
