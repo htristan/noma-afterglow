@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 from . import protocol as P
 from . import sun
 from .controller import NotFound, ZoneError
+from .store import names
 
 log = logging.getLogger("noma.schedule")
 
@@ -437,12 +438,12 @@ class Scheduler:
             raise NotFound(f"no zone {zid!r}")
         s = check_schedule(raw, catalogue, self.store)
         if s["enabled"]:
-            mine = set(self.zone_macs(zid))
-            for other, o in self.store.config.get("schedules", {}).items():
-                if other != zid and o.get("enabled") and mine & set(self.zone_macs(other)):
-                    oz = self.store.zone(other)
-                    raise ZoneError(f"{oz['name'] if oz else other} already has a schedule for some of these strings. "
-                                    "Turn that one off first: a string can only follow one schedule.")
+            clash = self.store.schedule_clashes(zid, self.zone_macs(zid))
+            if clash:
+                one = len(clash) == 1
+                raise ZoneError(f"{names(clash)} already {'has a schedule' if one else 'have schedules'} for some of "
+                                f"these strings. Turn {'that one' if one else 'those'} off first: a string can only "
+                                "follow one schedule.")
         self.store.config.setdefault("schedules", {})[zid] = s
         self.store.state.setdefault("applied", {}).pop(zid, None)   # act on the new plan straight away
         self.store.save_config()

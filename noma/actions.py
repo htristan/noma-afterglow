@@ -18,6 +18,7 @@ import time
 from datetime import timedelta
 
 from . import protocol as P
+from .controller import NO_ANSWER
 from .schedule import DAYS
 from .store import NotFound, ZoneError
 
@@ -26,6 +27,7 @@ STYLES = {
     "glimmer": "bulbs blink on and off",
     "chasing": "scattered bulbs fade in and out in place (it doesn't run along the string)",
 }
+REREAD_EVERY = 2.0        # seconds between reads of a string that didn't answer, while settling
 ZONE_ALIASES = {"everything", "all lights", "every light", "whole house", "the house", "house"}
 
 
@@ -231,7 +233,11 @@ class Actions:
             out.update(self.describe_look(mac, st))
         if mac in self.ctl.expect:
             out["pending"] = True        # sent, not read back yet
-        if st.get("warning"):
+        if st.get("warning") == NO_ANSWER:
+            out["confirmed"] = False
+            out["warning"] = ("didn't answer when read back, so what it shows here may be from before the last "
+                              "change; check again in a few seconds")
+        elif st.get("warning"):
             out["warning"] = st["warning"]
         return out
 
@@ -286,14 +292,36 @@ class Actions:
                           "colours": x["colours"]} for x in self.store.config["patterns"]],
         }
 
-    async def settle(self, zone="all", timeout=6.0):
-        """Wait until the zone's strings have read back what was sent (or the time runs out)."""
+    async def recheck(self):
+        """Read again every online string that didn't answer its last read (so a summary isn't stale)."""
+        online = dict(self.ctl.link.strings)
+        quiet = [m for m, st in self.ctl.state.items() if online.get(m) and st.get("warning") == NO_ANSWER]
+        if quiet and self.ctl.link.connected:
+            try:
+                await self.ctl.refresh(quiet)
+            except ConnectionError:
+                pass
+
+    async def settle(self, zone="all", timeout=10.0):
+        """Wait until the zone's strings have read back what was sent (or the time runs out). A string that
+        didn't answer the read is read again every couple of seconds: only read, nothing is sent again."""
         z = self.store.zone(self.zone_id(zone))
         macs = set(z["strings"]) if z else set()
         end = time.monotonic() + timeout
         await asyncio.sleep(0.05)
-        while time.monotonic() < end and (macs & set(self.ctl.expect) or any(k[0] == z["id"] for k in self.ctl._running)):
-            await asyncio.sleep(0.1)
+        while time.monotonic() < end:
+            if macs & set(self.ctl.expect) or any(k[0] == z["id"] for k in self.ctl._running):
+                await asyncio.sleep(0.1)
+                continue
+            online = dict(self.ctl.link.strings)
+            quiet = [m for m in macs if online.get(m) and self.ctl.state.get(m, {}).get("warning") == NO_ANSWER]
+            if not quiet or end - time.monotonic() < REREAD_EVERY:
+                return
+            await asyncio.sleep(REREAD_EVERY)
+            try:
+                await self.ctl.refresh(quiet)
+            except ConnectionError:
+                return
 
     # ---------- the lights ----------
 
@@ -304,6 +332,8 @@ class Actions:
         """Brightness 1-100. It only goes to strings that are on (it would switch them on), unless switch_on:
         then strings that are off come on first."""
         zid, pct = self.zone_id(zone), int(pct)
+        if not 1 <= pct <= 100:
+            raise ValueError("brightness is 1 to 100; to switch the lights off, switch the power off")
         if switch_on:
             macs = self.ctl._targets(zid)
             if not all(self.ctl._is_on(m) for m in macs):

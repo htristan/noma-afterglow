@@ -17,7 +17,7 @@ Every handler is a thin layer over `noma/actions.py`, which the [MCP endpoint](#
   (`candy` for "Candy cane"). Strings can also be given by number (1 is the hub's first). The zone `all` is every
   string.
 - **Waiting for the lights.** Light changes answer as soon as they're sent. Add `?wait` to wait until the strings
-  read the change back (a few seconds at most), and the answer includes the zone as the strings report it
+  read the change back (a few seconds; a string that doesn't answer is read again for up to about 10 seconds), and the answer includes the zone as the strings report it
   (`{"ok": true, "zone": {...}}`, the same shape as a zone in `GET /api/summary`).
 - **Styles:** `steady`, `glimmer` (bulbs blink) and `chasing` (scattered bulbs fade in and out in place). Speed is
   1 (slow) to 10 (fast). Brightness is 1 to 100.
@@ -27,7 +27,7 @@ Every handler is a thin layer over `noma/actions.py`, which the [MCP endpoint](#
 
 | Request | Answer |
 |---|---|
-| `GET /api/summary` | The lights in plain terms: `hub` (`connected`, `paused_for_noma_app`), `strings` (name, online, `on`, brightness, `look`, `kind` theme/show/pattern, style, speed, a pattern's `colours`, the zones it's in, `pending` until read back, `warning` if it didn't take a change) and `zones` (id, name, string names, `on` true/false/"partly", the schedule's status). **The one to use for integrations.** |
+| `GET /api/summary` | The lights in plain terms: `hub` (`connected`, `paused_for_noma_app`), `strings` (name, online, `on`, brightness, `look`, `kind` theme/show/pattern, style, speed, a pattern's `colours`, the zones it's in, `pending` until read back, `confirmed: false` if it didn't answer the read-back so its values may be from before the last change, `warning` saying what went wrong) and `zones` (id, name, string names, `on` true/false/"partly", the schedule's status). **The one to use for integrations.** |
 | `GET /api/looks` | Everything you can play: `themes` (with preview colours), `shows`, `saved_looks`, `patterns`, and what the `styles` do |
 | `GET /api/schedules` | Each zone's schedule in words, what it's doing now and this evening, the holidays, today's sunset and sunrise |
 | `GET /api/state` | Everything the page shows, in the page's own form (MAC addresses, raw program ids, timestamps). It may change with the page. |

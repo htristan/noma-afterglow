@@ -429,6 +429,8 @@ async def test_service():
                                  {"id": "peak", "name": "Peak", "strings": [MACS[2]]}]
         assert (await client.put("/api/schedules/roofline", json={**plan, "look": None})).status == 200
         assert (await client.put("/api/schedules/peak", json={**plan, "look": None})).status == 200
+        r = await client.put("/api/schedules/all", json={**plan, "look": None})                  # every clash named
+        assert r.status == 409 and "Roofline and Peak already have schedules" in (await r.json())["error"], await r.text()
         r = await client.put("/api/zones/peak", json={"name": "The peak", "strings": [MACS[2], MACS[0]]})
         assert r.status == 409 and "one schedule" in (await r.json())["error"]
         assert (await client.put("/api/zones/peak", json={"name": "The peak", "strings": [MACS[2]]})).status == 200
@@ -454,6 +456,8 @@ async def test_service():
         looks = await (await client.get("/api/looks")).json()
         assert len(looks["themes"]) + len(looks["shows"]) == len(CATALOGUE) and "chasing" in looks["styles"]
         assert (await client.post("/api/zones/all/power", data="{oops")).status == 400
+        r = await client.post("/api/zones/roofline/brightness", json={"pct": 0})
+        assert r.status == 400 and "power off" in (await r.json())["error"]
 
         # a schedule changed a bit at a time, in words
         r = await client.patch("/api/schedules/roofline", json={"on": "sunset-15", "off": "11pm", "look": "red",
@@ -527,13 +531,50 @@ async def test_service():
         assert not err, z
         err, _ = await call("set_schedule", zone="roofline", enabled=False)
         assert not err and not store.config["schedules"]["roofline"]["enabled"]
+        # a string that doesn't answer the read-back is read again before the tool reports; nothing is sent again
+        hub.ignore_a6.add(MACS[1])
+
+        async def answer_later():
+            await asyncio.sleep(3.5)
+            hub.ignore_a6.discard(MACS[1])
+        later = asyncio.create_task(answer_later())
+        n = len(hub.frames)
+        err, z = await call("set_power", zone="roofline", on=False)
+        await later
+        s1 = next(x for x in z["strings"] if x["name"] == "String 2")
+        assert not err and s1["on"] is False and "confirmed" not in s1 and not s1.get("warning"), z
+        assert [op[0] for _, op in hub.frames[n:] if op[0] != 0xA6] == [0xBD], hub.frames[n:]
+        # still not answering: reported as unconfirmed, and get_lights reads it again once it answers
+        hub.ignore_a6.add(MACS[1])
+        await ctl.refresh([MACS[1]])
+        s1 = next(x for x in (await (await client.get("/api/summary")).json())["strings"] if x["name"] == "String 2")
+        assert s1["confirmed"] is False and "before the last change" in s1["warning"], s1
+        hub.ignore_a6.discard(MACS[1])
+        err, lights = await call("get_lights")
+        s1 = next(x for x in lights["strings"] if x["name"] == "String 2")
+        assert "confirmed" not in s1 and s1["on"] is False, s1
+        # a change sent to a string that then didn't answer is still checked when it does answer
+        hub.ignore_a6.add(MACS[1])
+        await client.post("/api/zones/roofline/power", json={"on": True})
+        await wait_for(lambda: ctl.unconfirmed.get(MACS[1]) == {"power": True}, 6)
+        hub.strings[MACS[1]]["power"] = 0                     # it "didn't take it"
+        hub.ignore_a6.discard(MACS[1])
+        await ctl.refresh([MACS[1]])
+        assert ctl.state[MACS[1]]["warning"] == "didn't take the last change" and not ctl.unconfirmed
+        await client.post("/api/zones/roofline/power", json={"on": True})
+        await wait_for(lambda: not ctl.expect and ctl.state[MACS[1]]["power"])
+
         # mistakes come back as tool errors the agent can read
         for name, args, words in (("set_power", {"zone": "nowhere", "on": True}, "no zone"),
                                   ("set_look", {"look": "Red", "style": "wobble"}, "style"),
                                   ("set_look", {"look": "Evening", "speed": 3}, "saved look"),
                                   ("show_pattern", {"colours": ["blue"]}, "rrggbb"),
                                   ("set_schedule", {"zone": "all", "look": "Red"}, "on and off"),
-                                  ("set_brightness", {}, "percent")):
+                                  ("set_brightness", {}, "percent"),
+                                  ("set_brightness", {"percent": 0}, "1 to 100"),
+                                  ("set_brightness", {"percent": True}, "integer"),
+                                  ("set_power", {"on": True, "colour": "red"}, "unknown argument 'colour'"),
+                                  ("set_schedule", {"zone": "roofline", "days": {"Saturday": 5}}, "string or null")):
             err, text = await call(name, **args)
             assert err and words in text, (name, text)
         assert (await rpc("tools/call", {"name": "reset_hub", "arguments": {}}))["error"]["code"] == -32602

@@ -15,6 +15,7 @@ the setup (strings, zones, the house picture). Those stay in the page.
 import hmac
 import json
 import logging
+import re
 from urllib.parse import urlsplit
 
 from aiohttp import web
@@ -40,8 +41,14 @@ grouped into zones (for example "Roofline" and "Peak"; "all" is every string).
   run along the string). Speed is 1 (slow) to 10 (fast).
 - The hub is slow: a pattern takes a few seconds to appear, and themes change about once a second. There are no fast
   animations or effects that move across strings, so don't promise them, and don't send changes in quick loops.
-- Changes report what the strings read back. "pending" means it hasn't been confirmed yet; "warning" means a
-  string didn't take the change. Call get_lights again a few seconds later to check.
+- Each change waits for the strings to confirm it and reports what they read back: usually 1-2 seconds, a
+  pattern several. A string that doesn't answer is read again for up to about 10 seconds before the tool returns.
+  Then: "pending" means it hasn't confirmed yet; "confirmed": false means it didn't answer, so its on/off and look
+  may be from before the change (it has often taken the change anyway); "warning" says what went wrong.
+- If a string is pending or unconfirmed, don't resend straight away: wait a few seconds if you can, then call
+  get_lights, which reads unconfirmed strings again. Only if it then still reads the old state, send the change
+  again to that string's zone, once. If it still hasn't
+  taken it, tell the owner which string, rather than retrying further.
 - Schedules (get_schedules, set_schedule) switch a zone on and off each evening and choose its look. Saving a
   schedule applies it straight away: the zone switches to what the schedule says for now (on with its look, or
   off). After that it acts only at its on and off times, so a change by hand holds until the next one, and
@@ -52,7 +59,7 @@ ZONE = {"type": "string", "description": "A zone name or id from get_lights. Def
 STYLE = {"type": "string", "enum": list(STYLES), "description": "; ".join(f"{k}: {v}" for k, v in STYLES.items())}
 SPEED = {"type": "integer", "minimum": 1, "maximum": 10, "description": "1 (slow) to 10 (fast)"}
 COLOURS = {"type": "array", "minItems": 1, "maxItems": 24,
-           "items": {"type": "string", "pattern": "^#?[0-9a-fA-F]{6}$"},
+           "items": {"type": "string", "pattern": "^#?[0-9a-fA-F]{6}$", "description": "a colour as rrggbb"},
            "description": "Bulb colours as rrggbb, bulb 1 first. Fewer than 24 repeat along the string: "
                           "[\"ff0000\", \"ffffff\"] is a candy cane. 000000 is a dark bulb."}
 
@@ -87,8 +94,10 @@ async def changed(a, zone):
 
 @tool("get_lights", "See the lights",
       "Every string (name, online, on or off, brightness, look, style, speed, and for a custom pattern its 24 "
-      "colours) and every zone (its strings, whether it's on, and its schedule's next change).", read_only=True)
+      "colours) and every zone (its strings, whether it's on, and its schedule's next change). Strings that didn't "
+      "answer last time are read again first.", read_only=True)
 async def get_lights(a, args):
+    await a.recheck()
     return a.summary()
 
 
@@ -213,6 +222,49 @@ class InvalidParams(Exception):
     pass
 
 
+TYPES = {"string": str, "integer": int, "boolean": bool, "object": dict, "array": list, "null": type(None)}
+
+
+def check_args(schema, value, where="arguments"):
+    """Check a tool's arguments against its input schema (the parts these schemas use), so every client gets the
+    same answer whether or not it checks them itself. Raises ValueError saying what's wrong."""
+    types = schema.get("type")
+    if types:
+        types = [types] if isinstance(types, str) else types
+        # JSON has one number type: 40.0 is an integer; True isn't
+        if isinstance(value, float) and value.is_integer() and "integer" in types:
+            value = int(value)
+        if not any(isinstance(value, TYPES[t]) and not (t == "integer" and isinstance(value, bool)) for t in types):
+            raise ValueError(f"{where} must be {' or '.join(types)}")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{where} must be one of {', '.join(map(str, schema['enum']))}")
+    if isinstance(value, int) and not isinstance(value, bool):
+        lo, hi = schema.get("minimum"), schema.get("maximum")
+        if (lo is not None and value < lo) or (hi is not None and value > hi):
+            raise ValueError(f"{where} must be from {lo} to {hi}")
+    if isinstance(value, str) and "pattern" in schema and not re.fullmatch(schema["pattern"].strip("^$"), value):
+        raise ValueError(f"{where} {value!r} isn't valid" + (f": {schema['description']}" if "description" in schema else ""))
+    if isinstance(value, list):
+        lo, hi = schema.get("minItems", 0), schema.get("maxItems")
+        if len(value) < lo or (hi is not None and len(value) > hi):
+            raise ValueError(f"{where} takes {lo} to {hi} items")
+        for i, item in enumerate(value):
+            check_args(schema.get("items", {}), item, f"{where}[{i}]")
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        missing = [k for k in schema.get("required", []) if k not in value]
+        if missing:
+            raise ValueError(f"missing {', '.join(missing)}")
+        for k, v in value.items():
+            if k in props:
+                check_args(props[k], v, k)
+            elif schema.get("additionalProperties") is False:
+                raise ValueError(f"unknown argument {k!r}: this tool takes {', '.join(props) or 'none'}")
+            elif isinstance(schema.get("additionalProperties"), dict):
+                check_args(schema["additionalProperties"], v, f"{where}.{k}")
+    return value
+
+
 async def call_tool(a, name, args):
     t = TOOLS.get(name)
     if not t:
@@ -220,6 +272,7 @@ async def call_tool(a, name, args):
     if not isinstance(args, dict):
         raise InvalidParams("arguments must be an object")
     try:
+        check_args(t["def"]["inputSchema"], args)
         result = await t["fn"](a, args)
     except ConnectionError:
         text = "the hub isn't connected"
